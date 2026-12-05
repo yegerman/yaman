@@ -168,7 +168,28 @@
     return list.sort((a, b) => (a.d < b.d ? -1 : 1)).slice(-12);
   }
 
-  const api = { plan, record, energyOf, targetEnergy, history, ENERGY, SONG_SEC, GAP_SEC };
+  /* Kind of each song in a list, for the setlist summary. */
+  function kinds(songs, hist, today) {
+    const h = history(hist, today), out = {};
+    songs.forEach(s => { out[s.id] = kind(s, h); });
+    return out;
+  }
+
+  /* Split a running order into sets of about an hour, with a break between them.
+     Returns the index each set starts at; a short evening stays one set. */
+  function sets(secs, setMin) {
+    const total = secs.reduce((a, b) => a + b, 0), n = Math.round(total / ((setMin || 60) * 60));
+    if (n < 2) return [0];
+    const starts = [0], per = total / n;
+    let run = 0;
+    secs.forEach((sec, i) => {
+      if (i && starts.length < n && run >= per * starts.length - sec / 2) starts.push(i);
+      run += sec;
+    });
+    return starts;
+  }
+
+  const api = { plan, record, kinds, sets, energyOf, targetEnergy, history, ENERGY, SONG_SEC, GAP_SEC };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Setlist = api;
 })(typeof window !== 'undefined' ? window : globalThis);
