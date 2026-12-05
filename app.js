@@ -570,15 +570,20 @@ function visible(){
     return !q || norm(s.title+' '+s.artist).includes(q);
   }).sort((a,b)=>hasChart(b.id)-hasChart(a.id));
 }
+/* one stroke icon set, 1em, drawn in the text colour */
+const ICON = Object.fromEntries(Object.entries({
+  up:'<path d="M6 15l6-6 6 6"/>', down:'<path d="M6 9l6 6 6-6"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>', plus:'<path d="M12 5v14M5 12h14"/>'
+}).map(([k,d])=>[k,`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`]));
 function rowHtml(s, i){
   const c = chartOf(s.id), inJam = jam.includes(s.id);
   const k = (c && c.t && c.t.trim() ? `<span class="bad k">${esc(c.k||'אקורדים')}</span>` : '')
     + (srcIds.has(s.id) ? ' <span class="bad src">מקור</span>' : '');
   const lead = i!=null ? `<span class="jnum">${i+1}</span>` : '';
   const tail = i!=null
-    ? `<button class="mv" data-up="${i}" aria-label="${esc(s.title)} למעלה" ${i?'':'disabled'}>▲</button><button class="mv" data-down="${i}" aria-label="${esc(s.title)} למטה" ${i<jam.length-1?'':'disabled'}>▼</button><button class="add in" data-rm="${esc(s.id)}" aria-label="להוריד את ${esc(s.title)} מהסטליסט">×</button>`
-    : `<button class="add ${inJam?'in':''}" data-jam="${esc(s.id)}" aria-label="${inJam?'בסטליסט':'להוסיף לסטליסט'}" title="${inJam?'כבר בסטליסט':'להוסיף לסטליסט של הערב'}">${inJam?'✓':'+'}</button>`;
-  return `<li class="row ${st.cur===s.id?'cur':''}">${lead}<button class="open" data-open="${esc(s.id)}"><b><bdi>${esc(s.title)}</bdi> ${k}</b><span>${i!=null ? energyMark(s.id) : ''}${esc(s.artist)}</span></button>${tail}</li>`;
+    ? `<button class="mv" data-up="${i}" aria-label="${esc(s.title)} למעלה" ${i?'':'disabled'}>${ICON.up}</button><button class="mv" data-down="${i}" aria-label="${esc(s.title)} למטה" ${i<jam.length-1?'':'disabled'}>${ICON.down}</button><button class="add in" data-rm="${esc(s.id)}" aria-label="להוריד את ${esc(s.title)} מהסטליסט">${ICON.x}</button>`
+    : `<button class="add ${inJam?'in':''}" data-jam="${esc(s.id)}" aria-label="${inJam?'בסטליסט':'להוסיף לסטליסט'}" title="${inJam?'כבר בסטליסט':'להוסיף לסטליסט של הערב'}">${inJam?ICON.check:ICON.plus}</button>`;
+  return `<li class="row ${i!=null?'tape':''} ${st.cur===s.id?'cur':''}">${lead}<button class="open" data-open="${esc(s.id)}"><b><bdi>${esc(s.title)}</bdi> ${k}</b><span>${i!=null ? energyMark(s.id) : ''}${esc(s.artist)}</span></button>${tail}</li>`;
 }
 function energyMark(id){
   const e = Setlist.energyOf(id);
@@ -637,7 +642,7 @@ function drawSheet(keepScroll){
     <div class="head">
       <button class="back" id="back">ספריית שירים</button>
       <div class="songline"><div class="ttl"><h1 dir="auto">${esc(s.title)}</h1><div class="by">${esc(s.artist)}</div></div>
-      <button id="jamT" class="btn setbtn">${ji>=0?'✓ בסטליסט':'+ לסטליסט'}</button></div>
+      <button id="jamT" class="btn setbtn">${ji>=0?ICON.check+' בסטליסט':ICON.plus+' לסטליסט'}</button></div>${ji>=0 && byId(jam[ji+1]) ? `<button class="next" data-open="${esc(jam[ji+1])}"><span>הבא</span><b dir="auto">${esc(byId(jam[ji+1]).title)}</b></button>` : ''}
       <div class="songinfo"><span class="chartkind">${credit}</span>${key && view!=='source'?`<span>${hasSrc?'סולם דף האקורדים':'סולם'} <b dir="ltr">${esc(key)}</b></span>`:''}${c?.capo && view!=='source'?`<span>קאפו ${esc(c.capo)}</span>`:''}</div>
     </div>
     <div class="bar"><div class="ctl">${seg}
