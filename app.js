@@ -223,6 +223,9 @@ let added = LS.get("songs", []);
 
 let localCharts = LS.get('charts', {});
 let jam = LS.get('jam', []);
+/* Songs played from the setlist, one entry per evening, so the next plan does not repeat them. */
+let jamHist = LS.get('hist', []);
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 let trMap = LS.get('tr', {});
 /* Per-song scrolling: a saved speed, or the song's length so the page ends with the song. */
 /* Speed levels 1-12. Levels 1-2 are slower than anything before; older saved levels (1-10) move up by two. */
@@ -583,8 +586,8 @@ function drawList(){
     $('#list').innerHTML = v.length ? v.map(s=>rowHtml(s)).join('') : `<li class="empty">לא נמצא. אפשר להוסיף אותו עם "שיר חדש" למעלה.</li>`;
   } else {
     const js = jam.map(byId).filter(Boolean);
-    $('#count').textContent = js.length ? `${js.length} שירים בתור` : '';
-    $('#list').innerHTML = `<li class="jtools"><button class="btn" id="jPlay" ${js.length?'':'disabled'}>להתחיל מהראשון</button><button class="btn" id="jShuf" ${js.length>1?'':'disabled'}>ערבוב</button><button class="btn" id="jFill">להוסיף 5 אקראיים</button><button class="btn" id="jClear" ${js.length?'':'disabled'}>ניקוי</button></li>`
+    $('#count').textContent = js.length ? `${js.length} שירים בתור · ${jamLength(js)}` : '';
+    $('#list').innerHTML = `<li class="jtools"><button class="btn red" id="jPlan">ג׳אם של 3 שעות</button><button class="btn" id="jPlay" ${js.length?'':'disabled'}>להתחיל מהראשון</button><button class="btn" id="jShuf" ${js.length>1?'':'disabled'}>ערבוב</button><button class="btn" id="jFill">להוסיף 5 אקראיים</button><button class="btn" id="jClear" ${js.length?'':'disabled'}>ניקוי</button></li>`
       + (js.length ? js.map((s,i)=>rowHtml(s,i)).join('') : `<li class="empty">התור ריק. מוסיפים שירים עם + ברשימה או בדף השיר, והם מופיעים כאן לפי הסדר.</li>`);
   }
 }
@@ -771,6 +774,7 @@ function openSong(id, opts={}){
   if(!byId(id)) return;
   if(st.cur !== id){ st.doc = 0; st.page = 0; st.fix = false; fixSel = null; }
   st.cur = id; stopScroll();
+  if(jam.includes(id)){ jamHist = Setlist.record(jamHist, today(), id); LS.set('hist', jamHist); }
   if(location.hash !== '#song-'+id) history.replaceState(null,'','#song-'+id);
   document.body.classList.add('reading');
   drawSheet(); drawList();
@@ -856,6 +860,18 @@ function stopScroll(){
 function saveJam(){
   LS.set('jam', jam); drawList();
   if(st.cur) drawSheet(true);
+}
+function jamLength(js){
+  const sec = js.reduce((a,s)=>a+(durMap[s.id]||Setlist.SONG_SEC)+Setlist.GAP_SEC, 0), m = Math.round(sec/60);
+  return m < 60 ? `כ־${m} דקות` : `כ־${Math.floor(m/60)}:${String(m%60).padStart(2,'0')} שעות`;
+}
+/* A three-hour evening: energy arc, mostly songs the band plays a lot, a few new ones, nothing from the last jams. */
+function planJam(){
+  if(jam.length && !confirm('לבנות ג׳אם חדש של 3 שעות במקום הסטליסט הנוכחי?')) return;
+  const r = Setlist.plan(all(), {minutes:180, hasChart, durOf:id=>durMap[id]||0, hist:jamHist, today:today()});
+  if(!r.ids.length) return toast('אין מספיק שירים לבנות ג׳אם');
+  jam = r.ids; saveJam();
+  toast(`${r.ids.length} שירים: ${r.mix.core} קבועים, ${r.mix.regular} מוכרים, ${r.mix.fresh} חדשים`);
 }
 function toggleJam(id){ const i=jam.indexOf(id); if(i>=0) jam.splice(i,1); else jam.push(id); saveJam(); toast(i>=0?'ירד מהג׳אם':'נוסף לג׳אם של הערב'); }
 
@@ -945,7 +961,7 @@ document.addEventListener('click', e=>{
   const id = t.id, s = st.cur;
   const act = {
     tLib(){ st.tab='lib'; drawList(); }, tJam(){ st.tab='jam'; drawList(); }, tRec(){ st.tab='rec'; drawList(); },
-    jPlay(){ if(jam[0]) openSong(jam[0]); }, jClear(){ jam=[]; saveJam(); },
+    jPlay(){ if(jam[0]) openSong(jam[0]); }, jPlan: planJam, jClear(){ jam=[]; saveJam(); },
     jShuf(){ for(let i=jam.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [jam[i],jam[j]]=[jam[j],jam[i]]; } saveJam(); },
     jFill(){ const pool=all().filter(x=>!jam.includes(x.id)&&hasChart(x.id)); const rest=all().filter(x=>!jam.includes(x.id)); for(let k=0;k<5;k++){ const p=(k<3&&pool.length)?pool:rest; if(!p.length)break; const i=Math.floor(Math.random()*p.length); const x=p.splice(i,1)[0]; const ri=rest.indexOf(x); if(ri>=0)rest.splice(ri,1); const pi=pool.indexOf(x); if(pi>=0)pool.splice(pi,1); jam.push(x.id);} saveJam(); },
     back(){ if(st.stage) setStage(false); document.body.classList.remove('reading'); stopScroll(); },
