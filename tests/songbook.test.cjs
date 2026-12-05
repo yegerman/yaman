@@ -235,3 +235,13 @@ test('the published index file parses and lists only audio with Drive ids', () =
   const J = loadJams();
   assert.equal(J.fromIndex(data).length, data.files.length);
 });
+
+test('guitar tab lines are recognized and bar rows are not', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
+  const start = app.indexOf('const TAB ='), end = app.indexOf('function render(', start);
+  const sb = {};
+  vm.runInNewContext(app.slice(start, end) + ';this.isTab=isTab;this.tabLine=tabLine;', sb);
+  assert.ok(sb.isTab('B|---3---2---|'));
+  assert.equal(sb.tabLine('| -------0----- | E'), 'E|-------0-----|');
+  for (const l of ['| Am G | F E |', '|: Am | G :| x2', 'Am | G | F', 'בית | פזמון']) assert.equal(sb.isTab(l), false, l);
+});

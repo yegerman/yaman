@@ -356,12 +356,24 @@ function barsHtml(line, n, nm, used){
   if(times && cells.length) cells[cells.length-1] += `<span class="times">×${esc(times)}</span>`;
   return `<div class="bars" dir="ltr">${cells.map(c=>`<span class="cell">${c}</span>`).join('')}</div>`;
 }
+/* Guitar tab: a string line such as "B|---3---|". Extraction sometimes moves the
+   string name to the end ("| ----- | E"); it is put back in front. */
+const TAB = /^\s*([a-gA-G])?\s*\|([\s\d\-|hpbrx\/\\~()]+?)\|?\s*([a-gA-G])?\s*$/;
+const isTab = line => { const m = line.match(TAB); return !!m && (m[2].match(/-/g) || []).length >= 6; };
+function tabLine(line){
+  const m = line.match(TAB), name = m[1] || m[3] || '';
+  return name + '|' + m[2].replace(/\s+/g,'').replace(/\|+$/,'') + '|';
+}
 function render(text, n, nm, used, fix){
   const L = text.replace(/\r/g,'').split('\n'); const out = [];
   if(fix && !section(L.find(l=>l.trim()) || '')) out.push(insBtn(0));
   for(let i=0;i<L.length;i++){
     const line = L[i];
     if(!line.trim()){ out.push('<div class="sp"></div>'); continue; }
+    if(isTab(line)){
+      const rows = []; while(i < L.length && isTab(L[i])) rows.push(tabLine(L[i++])); i--;
+      out.push(`<pre class="gtab" dir="ltr" tabindex="0" aria-label="טאב לגיטרה">${esc(rows.join('\n'))}</pre>`); continue;
+    }
     const sec = section(line);
     if(fix && sec) out.push(insBtn(i));
     if(sec !== null){ if(sec) out.push(`<div class="sec" dir="auto">${esc(sec)}</div>`); continue; }
@@ -639,8 +651,9 @@ function drawSheet(keepScroll){
       <details class="settings" ${showSettings?'open':''}><summary>תצוגה</summary><div class="settingsbox">
       <label for="dur">אורך השיר</label><input id="dur" inputmode="numeric" autocomplete="off" placeholder="3:45" value="${fmtDur(durMap[s.id])}" aria-describedby="durHint">
       <p class="hint" id="durHint">${durMap[s.id]?'הגלילה מותאמת לאורך השיר ומסתיימת איתו.':'עם אורך השיר הגלילה מסתיימת יחד איתו. בלי אורך, המהירות נקבעת בכפתורי + ו־− (גם במקלדת) ונשמרת לשיר הזה.'}</p>
-      <button class="btn ${st.diag?'on':''}" aria-pressed="${st.diag}" id="dgT">תרשימי אקורדים</button><button class="btn ${st.two?'on':''}" aria-pressed="${st.two}" id="twoT">שני טורים</button></div></details>
-    </div></div>
+      <button class="btn ${st.diag?'on':''}" aria-pressed="${st.diag}" id="dgT">תרשימי אקורדים</button><button class="btn ${st.two?'on':''}" aria-pressed="${st.two}" id="twoT">שני טורים</button>
+      <p class="hint">מקלדת ודוושה</p><p class="keys" dir="rtl"><kbd>רווח</kbd> גלילה · <kbd>←</kbd><kbd>→</kbd> שיר הבא/הקודם · <kbd>PgDn</kbd><kbd>PgUp</kbd> עמוד (דוושה) · <kbd>+</kbd><kbd>−</kbd> מהירות</p></div></details>
+    </div><p class="keys stagekeys" dir="rtl"><kbd>רווח</kbd> גלילה · <kbd>←</kbd><kbd>→</kbd> שיר הבא/הקודם · <kbd>PgDn</kbd><kbd>PgUp</kbd> עמוד (דוושה) · <kbd>+</kbd><kbd>−</kbd> מהירות</p></div>
     <div class="body view-${view}" style="--fs:${st.fs}px">
     ${hasSrc && view!=='chart' ? `<section class="srcpane" id="srcpane" aria-label="דף מקור"></section>` : ''}
     <div class="chartpane" ${view==='source'?'hidden':''}>
@@ -981,6 +994,7 @@ document.addEventListener('click', e=>{
   const rl = e.target.closest('a[data-recpath]');
   if(rl){ rec.opened = rl.dataset.recpath; LS.set('recopen', rec.opened); setTimeout(drawList); return; }
   const t = e.target.closest('button'); if(!t) return;
+  if(e.detail && !t.closest('dialog,.settingsbox,.menu')) t.blur();
   const d = t.dataset;
   if(d.open) return openSong(d.open);
   if(d.jam) return toggleJam(d.jam);
@@ -1064,12 +1078,24 @@ document.addEventListener('keydown', e=>{
     if(e.key==='+' || e.key==='='){ e.preventDefault(); return nudgeSpeed(1); }
     if(e.key==='-' || e.key==='_'){ e.preventDefault(); return nudgeSpeed(-1); }
   }
-  if(e.target.closest('button,summary,a')) return;
-  const i = jam.indexOf(st.cur);
-  if(e.key==='ArrowLeft' && i>=0 && jam[i+1]) openSong(jam[i+1]);
-  else if(e.key==='ArrowRight' && i>0) openSong(jam[i-1]);
-  else if(e.key===' ' && st.cur){ e.preventDefault(); st.scrolling?stopScroll():startScroll(); }
+  if(e.ctrlKey || e.metaKey || e.altKey || !st.cur) return;
+  /* Song keys work whatever button was tapped last: hands are on the instrument. */
+  if(e.key==='ArrowLeft'){ e.preventDefault(); return jamStep(1); }
+  if(e.key==='ArrowRight'){ e.preventDefault(); return jamStep(-1); }
+  /* Page-turn pedals send PageDown/PageUp: a screen down, and past the end the next song. */
+  if(e.key==='PageDown' || e.key==='PageUp'){ e.preventDefault(); return pageTurn(e.key==='PageDown' ? 1 : -1); }
+  if(e.key===' ' && !e.target.closest('button,summary,a')){ e.preventDefault(); st.scrolling?stopScroll():startScroll(); }
 });
+function jamStep(d){ const i = jam.indexOf(st.cur), id = i>=0 && jam[i+d]; if(id) openSong(id, {noListScroll:true}); }
+function pageTurn(d){
+  const chart = document.querySelector('.chartpane');
+  if(chart && chart.hidden) return turnPage(d);
+  const el = $('#sheet'), bar = el.querySelector('.bar'), step = el.clientHeight - (bar ? bar.offsetHeight : 0) - 60;
+  const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 4, atTop = el.scrollTop <= 4;
+  if(d > 0 && atEnd) return jamStep(1);
+  if(d < 0 && atTop) return jamStep(-1);
+  el.scrollTop += d*Math.max(120, step);
+}
 $('#sheet').addEventListener('wheel', ()=>{ if(st.scrolling){ acc=0; } }, {passive:true});
 $('#edForm').addEventListener('submit', saveChart);
 $('#chForm').addEventListener('submit', e=>{ e.preventDefault(); submitChord(); });

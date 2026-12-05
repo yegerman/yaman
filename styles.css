@@ -68,7 +68,12 @@ main {display:grid; grid-template-columns: clamp(285px,23vw,355px) minmax(0,1fr)
 .btn.red:hover {background:#7a321e; border-color:#7a321e}
 .scrollbtn,.btn.red {background:var(--accent); color:white; border-color:var(--accent)}.scrollbtn:before {content:'▶'; display:inline-block; margin-inline-end:7px; font-size:.7em}.scrollbtn[aria-pressed=true]:before {content:'Ⅱ'}
 .settings {position:relative}.settings summary {display:list-item}.settingsbox {position:absolute; top:calc(100% + 5px); inset-inline-end:0; z-index:4; width:230px; background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:12px; display:grid; grid-template-columns:1fr auto; align-items:center; gap:9px; box-shadow:0 6px 24px #21171029}
-.settingsbox .btn {grid-column:span 2}.settingsbox input {width:75px; accent-color:var(--accent)}
+.settingsbox .btn {grid-column:span 2}
+.settingsbox .hint,.settingsbox .keys {grid-column:span 2; margin:0}
+.keys {font-size:.8125rem; line-height:2; color:var(--muted)}
+kbd {display:inline-block; min-width:1.7em; margin-inline:1px; padding:0 .35em; border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; background:var(--paper); font-size:.75rem; font-weight:600; line-height:1.6; text-align:center; color:var(--ink)}
+.stagekeys {display:none; margin:6px 0 0}
+@media (hover:hover) and (pointer:fine){ body.stage .stagekeys {display:block} }.settingsbox input {width:75px; accent-color:var(--accent)}
 .body {max-width:1440px; margin:auto; padding:clamp(18px,3vw,44px) clamp(18px,4vw,76px) 80px; display:flow-root}
 .chordrack {float:left; width:clamp(170px,17vw,245px); margin:0 28px 18px 0; padding:16px; border:1px solid var(--line); border-top:3px solid #a87347; border-radius:8px; background:var(--panel)}
 .chordrack h2 {font-size:1.125rem; margin:0}.chordrack p {font-size:.875rem; color:var(--muted); margin:0 0 12px}
@@ -80,6 +85,9 @@ main {display:grid; grid-template-columns: clamp(285px,23vw,355px) minmax(0,1fr)
 .sec {display:flex; align-items:center; gap:10px; color:#714529; font-size:.94rem; font-weight:bold; margin:1.8em 0 .7em; break-after:avoid}.sec:after {content:''; flex:1; height:1px; background:var(--line)}.sec:first-child {margin-top:0}
 .ly,.cl {white-space:pre-wrap; overflow-wrap:anywhere}.ly {margin-block:.2em}.ch {color:var(--accent); unicode-bidi:isolate; direction:ltr; font-weight:700}
 .cl {font-family:ui-monospace,monospace}.cp {display:inline-flex; flex-direction:column; vertical-align:bottom; line-height:1.28}.cp>.ch {align-self:flex-start; font:700 .78em/1.35 ui-monospace,monospace}.cp>span {white-space:pre-wrap}
+/* chords on neighbouring syllables keep a space between them */
+.txt[dir=rtl] .ly:not(.fixln) .cp>.ch {padding-left:.45em}.txt[dir=ltr] .ly:not(.fixln) .cp>.ch {padding-right:.45em}
+.gtab {margin:.5em 0; padding:.5em .7em; overflow-x:auto; font:600 .62em/1.35 ui-monospace,Menlo,Consolas,monospace; white-space:pre; text-align:left; color:var(--ink); background:#f7f2e9; border-radius:6px; tab-size:4}
 .pairs {overflow:auto}.pair {font: .9em/1.4 ui-monospace,monospace; break-inside:avoid}.pair .cl,.pair .ly {white-space:pre}.sp {height:.55em}
 .links {clear:both; display:flex; gap:10px; flex-wrap:wrap; padding-top:28px}.links a {color:#60534a; font-size:.875rem; text-underline-offset:3px}
 .note {color:var(--muted)}.nav {position:sticky; bottom:0; display:flex; gap:8px; padding:8px 16px; border-top:1px solid var(--line); background:var(--paper)}
