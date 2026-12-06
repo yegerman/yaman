@@ -1,0 +1,11 @@
+{
+  "name": "yaman-tools",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local tools for the rehearsal songbook. The site itself needs none of this.",
+  "license": "MIT",
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "pdfjs-dist": "^6.5.438"
+  }
+}

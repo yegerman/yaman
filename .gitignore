@@ -28,3 +28,8 @@ Rehearsal-Songbook.*
 # Selected performance clips published in the band gallery.
 !/assets/band-performance-wide.mp4
 !/assets/band-performance-close.mp4
+
+# Local tooling
+/.claude/
+node_modules/
+charts-from-pdf.json
