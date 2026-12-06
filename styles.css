@@ -334,3 +334,4 @@ dialog::backdrop {background:#000000b8}
 .recrow.cur .plays {color:var(--accent)}
 .trk {border-color:#1f1f22}
 .trk a {background:var(--panel); border-color:#333337}.trk a:hover {background:var(--raise)}.trk a.on {border-color:var(--accent); color:var(--accent)}
+@media (max-width:700px){.head h1 {font-size:1.6rem}}
