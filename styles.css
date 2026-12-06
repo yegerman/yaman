@@ -1,12 +1,23 @@
+@font-face {font-family:"Gveret Levin"; src:url("assets/fonts/gveret-levin-hebrew.woff2") format("woff2"); font-display:swap; unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
+@font-face {font-family:"Gveret Levin"; src:url("assets/fonts/gveret-levin-latin.woff2") format("woff2"); font-display:swap; unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+/* The rehearsal room after dark: stage black, white lyrics, safety-yellow chords,
+   and the setlist on gaffer tape in marker. */
 :root {
-  color-scheme: light;
-  --ink: #24211e;
-  --muted: #696159;
-  --paper: #fffdf8;
-  --panel: #f4f0e8;
-  --line: #dbd4c8;
-  --accent: #903e27;
-  --highlight: #ecc588;
+  color-scheme: dark;
+  --ink: #ecebe6;
+  --lyric: #f6f5f1;
+  --muted: #a2a2a8;
+  --paper: #0e0e0f;
+  --rail: #121214;
+  --panel: #18181a;
+  --raise: #222225;
+  --line: #2c2c30;
+  --accent: #f4d23c;
+  --accent-ink: #141414;
+  --highlight: #f4d23c;
+  --tape: #ecebe6;
+  --tape-ink: #151515;
+  --marker: "Gveret Levin", "Arial Hebrew", Arial, sans-serif;
   font: 16px/1.5 Arial, "Arial Hebrew", sans-serif;
   color: var(--ink);
   background: var(--paper);
@@ -45,14 +56,14 @@ main {display:grid; grid-template-columns: clamp(285px,23vw,355px) minmax(0,1fr)
 .meta {padding:8px 4px}
 .list {margin:0; padding:0 0 22px; list-style:none; overflow:auto; overscroll-behavior:contain}
 .row {display:flex; align-items:center; min-height:56px; border-bottom:1px solid #e5ded3; padding-inline:6px}
-.row:hover {background:#ede7dd}.row.cur {background:#ecdfce; border-radius:6px; box-shadow:inset -3px 0 var(--accent)}
+.row:hover {background:var(--panel)}.row.cur {background:#2a2614; border-radius:6px}
 .open {flex:1; display:grid; text-align:start; gap:1px; border:0; background:none; padding:8px}
 .open b {font-size:1rem; font-weight:650}.open>span,.bad {font-size:.8125rem; color:var(--muted)}
-.bad {display:inline-block; direction:ltr; font:600 .75rem/1.5 ui-monospace,monospace; background:#fcf8ef; color:var(--accent); border-radius:4px; padding:0 5px}
+.bad {display:inline-block; font:600 .75rem/1.5 Arial,"Arial Hebrew",sans-serif; background:#fcf8ef; color:var(--accent); border-radius:4px; padding:0 5px}
 .add,.mv {flex:none; border:0; min-width:32px; min-height:40px; background:transparent; color:#6d5d50; font-size:1.25rem}
 .mv {font-size:.85rem}.add.in,.jnum {color:var(--accent)}.empty,.jtools {padding:8px}.jnum {font-weight:bold}
 .sheetwrap,.sheet {height:100%; min-height:0}.sheet {overflow:auto; overscroll-behavior:contain; background:var(--paper)}
-.head {color:white; background:linear-gradient(270deg,#17100de8 0%,#1e1612b8 41%,#21131029 77%),url("assets/rehearsal.jpg") left 52% / cover; padding:clamp(24px,3.5vw,54px) clamp(18px,4vw,76px); position:relative}
+.head {color:var(--ink); background:var(--paper); padding:clamp(24px,3.5vw,54px) clamp(18px,4vw,76px); position:relative}
 .songline {display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap}
 .head h1 {font-size:clamp(2.1rem,4.6vw,4.8rem); font-weight:800; line-height:1.04; text-align:start; letter-spacing:-.052em; margin:.12em 0 .18em; text-wrap:balance; text-shadow:0 2px 8px #28140f60}
 .by {font-size:1rem; font-weight:bold; color:#f5d09d}.songinfo {display:flex; align-items:center; flex-wrap:wrap; gap:12px; font-size:.875rem; color:#f8eddd}
@@ -64,12 +75,20 @@ main {display:grid; grid-template-columns: clamp(285px,23vw,355px) minmax(0,1fr)
 .grp {display:flex; align-items:center; border:1px solid var(--line); background:var(--paper); border-radius:7px; overflow:hidden}
 .grp button {min-width:36px; height:38px; background:none; border:0; font-weight:700}
 .v {min-width:65px; text-align:center; font-size:.875rem}
-.grp button:hover,.btn:not(.setbtn):not(.on):not(.scrollbtn):hover,summary:hover {background:#f0ebe2}
-.scrollbtn,.btn.red {background:var(--accent); color:white; border-color:var(--accent)}.scrollbtn:before {content:'▶'; display:inline-block; margin-inline-end:7px; font-size:.7em}.scrollbtn[aria-pressed=true]:before {content:'Ⅱ'}
+.grp button:hover,.btn:not(.setbtn):not(.on):not(.scrollbtn):not(.red):hover,summary:hover {background:#f0ebe2}
+.btn.red:hover {background:#7a321e; border-color:#7a321e}
+.scrollbtn,.btn.red {background:var(--accent); color:white; border-color:var(--accent)}.scrollbtn:before {content:''; display:inline-block; width:.75em; height:.75em; margin-inline-end:7px; vertical-align:-.05em; background:currentColor; -webkit-mask:var(--play) center/contain no-repeat; mask:var(--play) center/contain no-repeat}
+.scrollbtn[aria-pressed=true]:before {-webkit-mask-image:var(--pause); mask-image:var(--pause)}
+:root {--play:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 1l9 5-9 5z'/%3E%3C/svg%3E"); --pause:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 1h3v10H2zM7 1h3v10H7z'/%3E%3C/svg%3E")}
 .settings {position:relative}.settings summary {display:list-item}.settingsbox {position:absolute; top:calc(100% + 5px); inset-inline-end:0; z-index:4; width:230px; background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:12px; display:grid; grid-template-columns:1fr auto; align-items:center; gap:9px; box-shadow:0 6px 24px #21171029}
-.settingsbox .btn {grid-column:span 2}.settingsbox input {width:75px; accent-color:var(--accent)}
+.settingsbox .btn {grid-column:span 2}
+.settingsbox .hint,.settingsbox .keys {grid-column:span 2; margin:0}
+.keys {font-size:.8125rem; line-height:2; color:var(--muted)}
+kbd {display:inline-block; min-width:1.7em; margin-inline:1px; padding:0 .35em; border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; background:var(--paper); font-size:.75rem; font-weight:600; line-height:1.6; text-align:center; color:var(--ink)}
+.stagekeys {display:none; margin:6px 0 0}
+@media (hover:hover) and (pointer:fine){ body.stage .stagekeys {display:block} }.settingsbox input {width:75px; accent-color:var(--accent)}
 .body {max-width:1440px; margin:auto; padding:clamp(18px,3vw,44px) clamp(18px,4vw,76px) 80px; display:flow-root}
-.chordrack {float:left; width:clamp(170px,17vw,245px); margin:0 28px 18px 0; padding:16px; border:1px solid var(--line); border-top:3px solid #a87347; border-radius:8px; background:var(--panel)}
+.chordrack {float:left; width:clamp(170px,17vw,245px); margin:0 28px 18px 0; padding:16px; border:1px solid var(--line); border-radius:8px; background:var(--panel)}
 .chordrack h2 {font-size:1.125rem; margin:0}.chordrack p {font-size:.875rem; color:var(--muted); margin:0 0 12px}
 .diag {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; direction:ltr}
 .dg {padding:6px 3px; display:grid; justify-items:center; border:1px solid var(--line); border-radius:6px; background:var(--paper); color:var(--accent); font:700 1.125rem/1.2 ui-monospace,monospace}
@@ -79,6 +98,9 @@ main {display:grid; grid-template-columns: clamp(285px,23vw,355px) minmax(0,1fr)
 .sec {display:flex; align-items:center; gap:10px; color:#714529; font-size:.94rem; font-weight:bold; margin:1.8em 0 .7em; break-after:avoid}.sec:after {content:''; flex:1; height:1px; background:var(--line)}.sec:first-child {margin-top:0}
 .ly,.cl {white-space:pre-wrap; overflow-wrap:anywhere}.ly {margin-block:.2em}.ch {color:var(--accent); unicode-bidi:isolate; direction:ltr; font-weight:700}
 .cl {font-family:ui-monospace,monospace}.cp {display:inline-flex; flex-direction:column; vertical-align:bottom; line-height:1.28}.cp>.ch {align-self:flex-start; font:700 .78em/1.35 ui-monospace,monospace}.cp>span {white-space:pre-wrap}
+/* chords on neighbouring syllables keep a space between them */
+.txt[dir=rtl] .ly:not(.fixln) .cp>.ch {padding-left:.45em}.txt[dir=ltr] .ly:not(.fixln) .cp>.ch {padding-right:.45em}
+.gtab {margin:.5em 0; padding:.5em .7em; overflow-x:auto; font:600 .62em/1.35 ui-monospace,Menlo,Consolas,monospace; white-space:pre; text-align:left; color:var(--ink); background:#f7f2e9; border-radius:6px; tab-size:4}
 .pairs {overflow:auto}.pair {font: .9em/1.4 ui-monospace,monospace; break-inside:avoid}.pair .cl,.pair .ly {white-space:pre}.sp {height:.55em}
 .links {clear:both; display:flex; gap:10px; flex-wrap:wrap; padding-top:28px}.links a {color:#60534a; font-size:.875rem; text-underline-offset:3px}
 .note {color:var(--muted)}.nav {position:sticky; bottom:0; display:flex; gap:8px; padding:8px 16px; border-top:1px solid var(--line); background:var(--paper)}
@@ -87,6 +109,23 @@ main {display:grid; grid-template-columns: clamp(285px,23vw,355px) minmax(0,1fr)
 dialog {width:min(680px,94vw); max-height:91dvh; border:1px solid var(--line); border-radius:15px; padding:0; color:var(--ink); background:var(--paper); box-shadow:0 20px 80px #21171040}
 dialog::backdrop {background:#1e1814a8}.dlg {padding:20px; display:grid; gap:12px}.dlg h2,.dlg p {margin:0}.dlg label {display:grid; gap:4px}.dlg input,.dlg select,.dlg textarea {width:100%; padding:8px; border:1px solid var(--line); background:white; border-radius:6px}.dlg textarea {min-height:28vh; font:1rem/1.5 ui-monospace,monospace}.dlg .r {display:flex; gap:8px; flex-wrap:wrap}.dlg .r>* {flex:1}
 .toast {position:fixed; z-index:8; bottom:16px; left:50%; transform:translateX(-50%); opacity:0; pointer-events:none; color:white; background:#302820; border-radius:8px; padding:9px 16px; max-width:94vw}.toast.show {opacity:1}
+.toast.act {pointer-events:auto; display:flex; align-items:center; gap:14px; padding-block:5px}
+.undo {min-height:36px; padding:0 6px; border:0; background:none; color:var(--highlight); font-weight:700; text-decoration:underline; text-underline-offset:3px}
+/* setlist: summary, one leading action, the rest behind "עוד" */
+.jhead {padding:4px 4px 14px; border-bottom:1px solid var(--line)}
+.jsum {display:grid; gap:2px; margin:0 0 10px}.jsum b {font-size:1.0625rem}.jsum span {color:var(--muted); font-size:.875rem}
+.jhead .jtools {flex-wrap:nowrap; margin:0; padding:0; gap:6px}
+.jgo {flex:1; min-height:46px; font-size:1rem}
+.more {position:relative}.more summary {display:flex; align-items:center; min-height:46px; list-style:none}.more summary::-webkit-details-marker {display:none}
+.more[open] summary {background:#e9e4db}
+.menu {position:absolute; top:calc(100% + 5px); inset-inline-end:0; z-index:4; display:grid; gap:2px; min-width:200px; padding:6px; background:var(--paper); border:1px solid var(--line); border-radius:10px; box-shadow:0 6px 24px #21171029}
+.menu .btn {text-align:start; border-color:transparent; font-weight:600}.menu #jClear {color:var(--accent)}
+.set {display:flex; align-items:baseline; justify-content:space-between; gap:8px; padding:16px 6px 6px; border-bottom:1px solid var(--line); font-size:.8125rem; color:var(--muted)}
+.set b {color:var(--ink); font-size:.9375rem}
+.brk {margin-top:10px; padding:7px; border-radius:6px; background:#ece6dc; color:var(--muted); font-size:.8125rem; text-align:center}
+.en {display:inline-flex; align-items:flex-end; gap:2px; height:11px; margin-inline-end:7px; vertical-align:-1px}
+.en i {width:3px; height:5px; border-radius:1px; background:#d6ccbd}.en i:nth-child(2) {height:8px}.en i:nth-child(3) {height:11px}
+.en[data-e="1"] i:nth-child(1),.en[data-e="2"] i:nth-child(-n+2),.en[data-e="3"] i {background:var(--accent)}
 @media(max-width:820px){
   main {grid-template-columns:1fr}.sheetwrap {display:none}body.reading .side {display:none}body.reading .sheetwrap {display:block}
   .back {display:inline-block; min-height:32px; padding:3px 9px; font-size:.875rem}.top {padding:8px 13px}.head {padding:15px 18px 18px}.side {padding-top:10px}
@@ -163,8 +202,8 @@ body.stage .sheetwrap {display:block}
 body.stage .body {max-width:none; padding-inline:clamp(16px,4vw,72px)}
 /* intro and other chord-only rows start at the right edge on Hebrew sheets, like the lyrics */
 .txt[dir=rtl] > .cl, .txt[dir=rtl] > .instr > .cl {text-align:right}
-/* a thin banner: the photo stays as atmosphere, the song gets the room */
-.head {padding:10px clamp(16px,3vw,48px) 12px; background-position:left 40%}
+/* the song heading: marker title, artist, and the next song on a strip of tape */
+.head {padding:14px clamp(16px,3vw,48px) 12px}
 .head h1 {font-size:clamp(1.5rem,2.6vw,2.3rem); letter-spacing:-.03em; margin:0}
 .head .by {font-size:.85rem}.songline {gap:8px 14px}.songinfo {margin-top:4px; gap:8px; font-size:.8rem}
 @media (max-width:700px){.head {padding:8px 14px 10px}.head h1 {font-size:1.45rem}.head .back {min-height:28px; padding:2px 8px; font-size:.8rem; margin-bottom:4px}}
@@ -197,3 +236,102 @@ body.stage .body {max-width:none; padding-inline:clamp(16px,4vw,72px)}
 .trk a {padding:5px 11px; min-height:36px; display:inline-flex; align-items:center; border:1px solid var(--line); border-radius:999px; background:var(--paper); color:inherit; text-decoration:none; font-size:.875rem}
 .trk a:hover {background:#ede7dd}.trk a.on {border-color:var(--accent); color:var(--accent); font-weight:700}
 .recintro {padding:14px 6px; display:grid; gap:10px; justify-items:start}.recintro p {margin:0}
+
+/* ---------- stage black: the rehearsal room after dark ---------- */
+:focus-visible {outline-color:var(--accent)}
+.top {color:var(--ink); background:#0a0a0b; border-bottom:1px solid #26262a}
+.brand {font-family:var(--marker); font-weight:400; letter-spacing:0; font-size:clamp(1.35rem,2.2vw,1.85rem)}
+.brandwrap>span {color:var(--muted)}
+.record {border-color:#3a3a3e; background:repeating-radial-gradient(#141416 0 2px,#2a2a2e 3px,#151517 4px 5px)}
+.record i {background:var(--accent)}.record i::after {background:#0a0a0b}
+.tb {color:var(--ink); border-color:#333337}.tb:hover {background:var(--raise)}
+.primary,.primary:hover {background:var(--accent); color:var(--accent-ink); border-color:var(--accent)}
+.tb, .btn, summary, .back {background:var(--panel); border-color:#333337}
+.tb.primary {background:var(--panel); color:var(--ink); border-color:#333337}.tb.primary:hover {background:var(--raise)}
+.side {background:var(--rail); border-color:#222225}
+.tabs {background:#0b0b0c}
+.tab.on {background:var(--raise); color:var(--ink); box-shadow:none}
+.find input {background:var(--panel); border-color:#333337}
+.find input::placeholder {color:#8a8a91}
+.chip {border-color:#333337; color:#c4c4c9}
+.chip.on,.btn.on,.seg button[aria-pressed=true] {background:var(--ink); border-color:var(--ink); color:var(--accent-ink)}
+.row {border-color:#1f1f22}
+.bad {background:#1d1d20; color:#c4c4c9}
+.bad.src {background:#1f1b28; color:#c9b5ec}
+.add,.mv {color:#a2a2a8}.add.in {color:var(--ink)}.jnum {color:var(--muted)}
+.row.tape .add.in {color:var(--muted)}.row.tape .add.in:hover {color:#ff8a70}
+.grp button:hover,.btn:not(.setbtn):not(.on):not(.scrollbtn):not(.red):hover,summary:hover {background:var(--raise)}
+.scrollbtn,.btn.red {background:var(--accent); color:var(--accent-ink); border-color:var(--accent)}
+.btn.red:hover,.scrollbtn:hover {background:#ffe164; border-color:#ffe164}
+.bar {background:var(--paper); border-color:#222225}
+.grp {background:var(--panel); border-color:#333337}
+.settingsbox,.menu {background:var(--panel); border-color:#333337; box-shadow:0 10px 30px #00000080}
+kbd {background:var(--raise); border-color:#3a3a3e; color:var(--ink)}
+.chordrack {background:var(--rail); border-color:#222225}
+.dg {background:var(--panel); border-color:#2c2c30; color:var(--accent)}
+.dg:hover {background:var(--raise); border-color:#4a4a50}.dg:active {background:#2e2a18}
+.dg line {stroke:#d9d8d2}.dg circle,.dg rect {fill:#d9d8d2}.dg text {fill:#a2a2a8}
+.sheet {background:var(--paper)}
+.txt {color:var(--lyric)}
+.sec {color:var(--muted); font-weight:700; letter-spacing:.02em}
+.gtab {color:var(--lyric); background:var(--rail); border:1px solid #222225}
+.links a {color:#c4c4c9}
+.nav {background:#0b0b0c; border-color:#222225}
+.nav button {background:var(--panel); border-color:#333337}
+dialog {background:var(--panel); border-color:#3a3a3e; box-shadow:none}
+dialog::backdrop {background:#000000b8}
+.dlg input,.dlg select,.dlg textarea,.srcpick select {background:#0e0e0f; border-color:#3a3a3e}
+.toast {background:var(--ink); color:var(--accent-ink)}
+.undo {color:#6b4d00}
+.more[open] summary {background:var(--raise)}
+.menu #jClear {color:#ff8a70}
+.brk {background:transparent; border:1px dashed #3a3a3e; color:var(--muted)}
+.en i {background:#38383c}
+.srcpage {background:#1a1a1c; border-color:#2c2c30}
+.fixln .ch {background:#2e2a18}.fixln .ch.sel {background:var(--accent); color:var(--accent-ink)}
+.fixbar {background:var(--panel); border-color:#333337; box-shadow:0 -6px 18px #00000080}
+.bars .bl {background:#8a8a90; color:#8a8a90}.bars .times,.insbtn {color:var(--ink)}
+.insbtn {border-color:#3a3a3e}.insbtn:hover,.instr:hover,.instr:focus-visible {background:var(--panel)}
+#importBook,#srcOpen {color:#c4c4c9}
+
+/* song heading */
+.head h1 {font-family:var(--marker); font-weight:400; letter-spacing:0; line-height:1.05; text-shadow:none; font-size:clamp(1.9rem,3.4vw,3.2rem)}
+.by {color:var(--muted)}
+.songinfo {color:#c4c4c9}
+.chartkind {background:var(--panel); border-color:#333337}
+.setbtn,.back {background:var(--panel); border-color:#333337; color:var(--ink)}
+.setbtn:hover,.back:hover {background:var(--raise)}
+.songline {align-items:flex-end}
+.next {display:flex; width:fit-content; margin-inline-start:auto; align-items:baseline; gap:.6em; max-width:min(100%,26rem); margin-top:10px; padding:7px 14px 6px; border:0; border-radius:0; background:var(--tape); color:var(--tape-ink); text-align:start; transform:rotate(.8deg); clip-path:polygon(0 4%,99% 0,100% 94%,1% 100%)}
+.next span {font-size:.8125rem; font-weight:700; color:#4a4a4a}
+.next b {font:400 clamp(1.35rem,1.9vw,1.75rem)/1.15 var(--marker); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.next:hover {background:#fff}
+
+/* the setlist on gaffer tape: each song a strip in marker, tonight's song on yellow */
+.row.tape {border:0; min-height:0; padding:2px 0; gap:2px}
+.row.tape:hover,.row.tape.cur {background:none}
+.row.tape .jnum {flex:none; width:1.6em; text-align:center; font-size:.8125rem; color:var(--muted); font-weight:700}
+.row.tape .open {margin:3px 0; padding:7px 12px 6px; background:var(--tape); color:var(--tape-ink); transform:rotate(-.5deg); clip-path:polygon(1% 0,99% 4%,100% 96%,0 100%)}
+.row.tape:nth-child(odd) .open {transform:rotate(.45deg); clip-path:polygon(0 3%,100% 0,99% 100%,1% 95%)}
+.row.tape .open b {font:400 1.2rem/1.1 var(--marker)}
+.row.tape .open b .bad {display:none}
+.row.tape .open>span {color:#4e4e52; font-size:.75rem; font-weight:600}
+.row.tape .open:hover {background:#fff}
+.row.tape.cur .open {background:var(--accent)}
+.row.tape.cur .jnum {color:var(--accent)}
+.row.tape .en i {background:#c9c8c2}
+.row.tape .en[data-e="1"] i:nth-child(1),.row.tape .en[data-e="2"] i:nth-child(-n+2),.row.tape .en[data-e="3"] i {background:var(--tape-ink)}
+.en[data-e="1"] i:nth-child(1),.en[data-e="2"] i:nth-child(-n+2),.en[data-e="3"] i {background:#c4c4c9}
+.row.tape .mv,.row.tape .add {min-width:24px; padding:0}
+.set {border-color:#222225}.set b {font-family:var(--marker); font-weight:400; font-size:1.125rem; color:var(--ink)}
+.ic {width:1em; height:1em; vertical-align:-.15em; flex:none}
+.mv .ic {width:1.35em; height:1.35em}
+.setbtn .ic,.tb .ic {margin-inline-end:2px}
+::selection {background:var(--accent); color:var(--accent-ink)}
+.list,.sheet {scrollbar-color:#3a3a3e transparent}
+.about-link {color:#c4c4c9}
+.yr {background:var(--rail); color:var(--ink); border-color:#222225}
+.recrow.cur .plays {color:var(--accent)}
+.trk {border-color:#1f1f22}
+.trk a {background:var(--panel); border-color:#333337}.trk a:hover {background:var(--raise)}.trk a.on {border-color:var(--accent); color:var(--accent)}
+@media (max-width:700px){.head h1 {font-size:1.6rem}}

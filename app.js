@@ -223,6 +223,9 @@ let added = LS.get("songs", []);
 
 let localCharts = LS.get('charts', {});
 let jam = LS.get('jam', []);
+/* Songs played from the setlist, one entry per evening, so the next plan does not repeat them. */
+let jamHist = LS.get('hist', []);
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 let trMap = LS.get('tr', {});
 /* Per-song scrolling: a saved speed, or the song's length so the page ends with the song. */
 /* Speed levels 1-12. Levels 1-2 are slower than anything before; older saved levels (1-10) move up by two. */
@@ -353,12 +356,24 @@ function barsHtml(line, n, nm, used){
   if(times && cells.length) cells[cells.length-1] += `<span class="times">×${esc(times)}</span>`;
   return `<div class="bars" dir="ltr">${cells.map(c=>`<span class="cell">${c}</span>`).join('')}</div>`;
 }
+/* Guitar tab: a string line such as "B|---3---|". Extraction sometimes moves the
+   string name to the end ("| ----- | E"); it is put back in front. */
+const TAB = /^\s*([a-gA-G])?\s*\|([\s\d\-|hpbrx\/\\~()]+?)\|?\s*([a-gA-G])?\s*$/;
+const isTab = line => { const m = line.match(TAB); return !!m && (m[2].match(/-/g) || []).length >= 6; };
+function tabLine(line){
+  const m = line.match(TAB), name = m[1] || m[3] || '';
+  return name + '|' + m[2].replace(/\s+/g,'').replace(/\|+$/,'') + '|';
+}
 function render(text, n, nm, used, fix){
   const L = text.replace(/\r/g,'').split('\n'); const out = [];
   if(fix && !section(L.find(l=>l.trim()) || '')) out.push(insBtn(0));
   for(let i=0;i<L.length;i++){
     const line = L[i];
     if(!line.trim()){ out.push('<div class="sp"></div>'); continue; }
+    if(isTab(line)){
+      const rows = []; while(i < L.length && isTab(L[i])) rows.push(tabLine(L[i++])); i--;
+      out.push(`<pre class="gtab" dir="ltr" tabindex="0" aria-label="טאב לגיטרה">${esc(rows.join('\n'))}</pre>`); continue;
+    }
     const sec = section(line);
     if(fix && sec) out.push(insBtn(i));
     if(sec !== null){ if(sec) out.push(`<div class="sec" dir="auto">${esc(sec)}</div>`); continue; }
@@ -555,15 +570,24 @@ function visible(){
     return !q || norm(s.title+' '+s.artist).includes(q);
   }).sort((a,b)=>hasChart(b.id)-hasChart(a.id));
 }
+/* one stroke icon set, 1em, drawn in the text colour */
+const ICON = Object.fromEntries(Object.entries({
+  up:'<path d="M6 15l6-6 6 6"/>', down:'<path d="M6 9l6 6 6-6"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>', plus:'<path d="M12 5v14M5 12h14"/>'
+}).map(([k,d])=>[k,`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`]));
 function rowHtml(s, i){
   const c = chartOf(s.id), inJam = jam.includes(s.id);
   const k = (c && c.t && c.t.trim() ? `<span class="bad k">${esc(c.k||'אקורדים')}</span>` : '')
     + (srcIds.has(s.id) ? ' <span class="bad src">מקור</span>' : '');
   const lead = i!=null ? `<span class="jnum">${i+1}</span>` : '';
   const tail = i!=null
-    ? `<button class="mv" data-up="${i}" aria-label="למעלה">▲</button><button class="mv" data-down="${i}" aria-label="למטה">▼</button><button class="add in" data-rm="${esc(s.id)}" aria-label="להוריד מהג'אם">×</button>`
-    : `<button class="add ${inJam?'in':''}" data-jam="${esc(s.id)}" aria-label="${inJam?'בסטליסט':'להוסיף לסטליסט'}" title="${inJam?'כבר בסטליסט':'להוסיף לסטליסט של הערב'}">${inJam?'✓':'+'}</button>`;
-  return `<li class="row ${st.cur===s.id?'cur':''}">${lead}<button class="open" data-open="${esc(s.id)}"><b><bdi>${esc(s.title)}</bdi> ${k}</b><span>${esc(s.artist)}</span></button>${tail}</li>`;
+    ? `<button class="mv" data-up="${i}" aria-label="${esc(s.title)} למעלה" ${i?'':'disabled'}>${ICON.up}</button><button class="mv" data-down="${i}" aria-label="${esc(s.title)} למטה" ${i<jam.length-1?'':'disabled'}>${ICON.down}</button><button class="add in" data-rm="${esc(s.id)}" aria-label="להוריד את ${esc(s.title)} מהסטליסט">${ICON.x}</button>`
+    : `<button class="add ${inJam?'in':''}" data-jam="${esc(s.id)}" aria-label="${inJam?'בסטליסט':'להוסיף לסטליסט'}" title="${inJam?'כבר בסטליסט':'להוסיף לסטליסט של הערב'}">${inJam?ICON.check:ICON.plus}</button>`;
+  return `<li class="row ${i!=null?'tape':''} ${st.cur===s.id?'cur':''}">${lead}<button class="open" data-open="${esc(s.id)}"><b><bdi>${esc(s.title)}</bdi> ${k}</b><span>${i!=null ? energyMark(s.id) : ''}${esc(s.artist)}</span></button>${tail}</li>`;
+}
+function energyMark(id){
+  const e = Setlist.energyOf(id);
+  return `<i class="en" data-e="${e}" role="img" aria-label="${ENERGY_NAME[e]}" title="${ENERGY_NAME[e]}"><i></i><i></i><i></i></i>`;
 }
 function drawList(){
   for(const [id, tab] of [['tLib','lib'],['tJam','jam'],['tRec','rec']]){ $('#'+id).classList.toggle('on', st.tab===tab); $('#'+id).setAttribute('aria-selected', st.tab===tab); }
@@ -575,6 +599,7 @@ function drawList(){
   $('#q').placeholder = st.tab==='rec' ? 'חיפוש לפי תאריך או שם…' : 'חיפוש שיר או אמן…';
   $('#q').setAttribute('aria-label', st.tab==='rec' ? 'חיפוש הקלטה' : 'חיפוש שיר או אמן');
   if(st.tab==='rec') return drawRec();
+  document.querySelector('.meta').hidden = st.tab==='jam';
   if(st.tab==='lib'){
     if(st.f==='src' && !srcIds.size) st.f='all';
     $('#chips').innerHTML = FILTERS.filter(([k])=>k!=='src'||srcIds.size).map(([k,l])=>`<button class="chip ${st.f===k?'on':''}" data-f="${k}">${l}</button>`).join('');
@@ -583,9 +608,8 @@ function drawList(){
     $('#list').innerHTML = v.length ? v.map(s=>rowHtml(s)).join('') : `<li class="empty">לא נמצא. אפשר להוסיף אותו עם "שיר חדש" למעלה.</li>`;
   } else {
     const js = jam.map(byId).filter(Boolean);
-    $('#count').textContent = js.length ? `${js.length} שירים בתור` : '';
-    $('#list').innerHTML = `<li class="jtools"><button class="btn" id="jPlay" ${js.length?'':'disabled'}>להתחיל מהראשון</button><button class="btn" id="jShuf" ${js.length>1?'':'disabled'}>ערבוב</button><button class="btn" id="jFill">להוסיף 5 אקראיים</button><button class="btn" id="jClear" ${js.length?'':'disabled'}>ניקוי</button></li>`
-      + (js.length ? js.map((s,i)=>rowHtml(s,i)).join('') : `<li class="empty">התור ריק. מוסיפים שירים עם + ברשימה או בדף השיר, והם מופיעים כאן לפי הסדר.</li>`);
+    $('#count').textContent = '';
+    $('#list').innerHTML = jamTools(js) + (js.length ? jamRows(js) : `<li class="empty">הסטליסט ריק. "ג׳אם של 3 שעות" בונה ערב שלם, או מוסיפים שירים עם + ברשימה ובדף השיר.</li>`);
   }
 }
 
@@ -618,7 +642,7 @@ function drawSheet(keepScroll){
     <div class="head">
       <button class="back" id="back">ספריית שירים</button>
       <div class="songline"><div class="ttl"><h1 dir="auto">${esc(s.title)}</h1><div class="by">${esc(s.artist)}</div></div>
-      <button id="jamT" class="btn setbtn">${ji>=0?'✓ בסטליסט':'+ לסטליסט'}</button></div>
+      <button id="jamT" class="btn setbtn">${ji>=0?ICON.check+' בסטליסט':ICON.plus+' לסטליסט'}</button></div>${ji>=0 && byId(jam[ji+1]) ? `<button class="next" data-open="${esc(jam[ji+1])}"><span>הבא</span><b dir="auto">${esc(byId(jam[ji+1]).title)}</b></button>` : ''}
       <div class="songinfo"><span class="chartkind">${credit}</span>${key && view!=='source'?`<span>${hasSrc?'סולם דף האקורדים':'סולם'} <b dir="ltr">${esc(key)}</b></span>`:''}${c?.capo && view!=='source'?`<span>קאפו ${esc(c.capo)}</span>`:''}</div>
     </div>
     <div class="bar"><div class="ctl">${seg}
@@ -632,8 +656,9 @@ function drawSheet(keepScroll){
       <details class="settings" ${showSettings?'open':''}><summary>תצוגה</summary><div class="settingsbox">
       <label for="dur">אורך השיר</label><input id="dur" inputmode="numeric" autocomplete="off" placeholder="3:45" value="${fmtDur(durMap[s.id])}" aria-describedby="durHint">
       <p class="hint" id="durHint">${durMap[s.id]?'הגלילה מותאמת לאורך השיר ומסתיימת איתו.':'עם אורך השיר הגלילה מסתיימת יחד איתו. בלי אורך, המהירות נקבעת בכפתורי + ו־− (גם במקלדת) ונשמרת לשיר הזה.'}</p>
-      <button class="btn ${st.diag?'on':''}" aria-pressed="${st.diag}" id="dgT">תרשימי אקורדים</button><button class="btn ${st.two?'on':''}" aria-pressed="${st.two}" id="twoT">שני טורים</button></div></details>
-    </div></div>
+      <button class="btn ${st.diag?'on':''}" aria-pressed="${st.diag}" id="dgT">תרשימי אקורדים</button><button class="btn ${st.two?'on':''}" aria-pressed="${st.two}" id="twoT">שני טורים</button>
+      <p class="hint">מקלדת ודוושה</p><p class="keys" dir="rtl"><kbd>רווח</kbd> גלילה · <kbd>←</kbd><kbd>→</kbd> שיר הבא/הקודם · <kbd>PgDn</kbd><kbd>PgUp</kbd> עמוד (דוושה) · <kbd>+</kbd><kbd>−</kbd> מהירות</p></div></details>
+    </div><p class="keys stagekeys" dir="rtl"><kbd>רווח</kbd> גלילה · <kbd>←</kbd><kbd>→</kbd> שיר הבא/הקודם · <kbd>PgDn</kbd><kbd>PgUp</kbd> עמוד (דוושה) · <kbd>+</kbd><kbd>−</kbd> מהירות</p></div>
     <div class="body view-${view}" style="--fs:${st.fs}px">
     ${hasSrc && view!=='chart' ? `<section class="srcpane" id="srcpane" aria-label="דף מקור"></section>` : ''}
     <div class="chartpane" ${view==='source'?'hidden':''}>
@@ -771,6 +796,7 @@ function openSong(id, opts={}){
   if(!byId(id)) return;
   if(st.cur !== id){ st.doc = 0; st.page = 0; st.fix = false; fixSel = null; }
   st.cur = id; stopScroll();
+  if(jam.includes(id)){ jamHist = Setlist.record(jamHist, today(), id); LS.set('hist', jamHist); }
   if(location.hash !== '#song-'+id) history.replaceState(null,'','#song-'+id);
   document.body.classList.add('reading');
   drawSheet(); drawList();
@@ -857,7 +883,44 @@ function saveJam(){
   LS.set('jam', jam); drawList();
   if(st.cur) drawSheet(true);
 }
-function toggleJam(id){ const i=jam.indexOf(id); if(i>=0) jam.splice(i,1); else jam.push(id); saveJam(); toast(i>=0?'ירד מהג׳אם':'נוסף לג׳אם של הערב'); }
+const songSec = id => (durMap[id]||Setlist.SONG_SEC) + Setlist.GAP_SEC;
+const fmtLen = sec => { const m = Math.round(sec/60); return m < 60 ? `${m} דק׳` : `${Math.floor(m/60)}:${String(m%60).padStart(2,'0')} ש׳`; };
+const ENERGY_NAME = ['', 'שקט', 'בינוני', 'קצבי'];
+/* The setlist head: what the evening is (length and mix), then one leading action. */
+function jamTools(js){
+  if(!js.length) return `<li class="jtools"><button class="btn red" id="jPlan">ג׳אם של 3 שעות</button><button class="btn" id="jFill">להוסיף 5 אקראיים</button></li>`;
+  const k = Setlist.kinds(js, jamHist, today()), n = {core:0, regular:0, fresh:0};
+  js.forEach(s=>n[k[s.id]]++);
+  const mix = [[n.core,'קבועים'],[n.regular,'מוכרים'],[n.fresh,'חדשים']].filter(([c])=>c).map(([c,l])=>`${c} ${l}`).join(' · ');
+  return `<li class="jhead"><p class="jsum"><b>${js.length} שירים · ${fmtLen(js.reduce((a,s)=>a+songSec(s.id),0))}</b><span>${mix}</span></p>
+    <div class="jtools"><button class="btn red jgo" id="jPlay">להתחיל מהראשון</button>
+    <details class="more"><summary aria-label="עוד פעולות לסטליסט">עוד</summary><div class="menu">
+      <button class="btn" id="jPlan">ג׳אם חדש של 3 שעות</button><button class="btn" id="jFill">להוסיף 5 אקראיים</button>
+      <button class="btn" id="jShuf" ${js.length>1?'':'disabled'}>ערבוב</button><button class="btn" id="jClear">ניקוי הסטליסט</button></div></details></div></li>`;
+}
+/* Rows grouped into sets of about an hour, each with its length; a break sits between sets. */
+function jamRows(js){
+  const secs = js.map(s=>songSec(s.id)), starts = Setlist.sets(secs, 60);
+  return js.map((s,i)=>{
+    const si = starts.indexOf(i);
+    if(si < 0 || starts.length < 2) return rowHtml(s,i);
+    const end = starts[si+1] ?? js.length, len = secs.slice(i,end).reduce((a,b)=>a+b,0);
+    return (si ? `<li class="brk" aria-hidden="true">הפסקה</li>` : '') + `<li class="set"><b>סט ${si+1}</b><span>${end-i} שירים · ${fmtLen(len)}</span></li>` + rowHtml(s,i);
+  }).join('');
+}
+/* Replace the setlist and offer to take it back. */
+function setJam(next, msg){
+  const prev = jam.slice(); jam = next; saveJam();
+  toast(msg, ()=>{ jam = prev; saveJam(); toast('הסטליסט חזר'); });
+}
+/* A three-hour evening: energy arc, mostly songs the band plays a lot, a few new ones, nothing from the last jams. */
+function planJam(){
+  const r = Setlist.plan(all(), {minutes:180, hasChart, durOf:id=>durMap[id]||0, hist:jamHist, today:today()});
+  if(!r.ids.length) return toast('אין מספיק שירים לבנות ג׳אם');
+  setJam(r.ids, `נבנה ג׳אם של ${r.ids.length} שירים`);
+}
+function closeMore(){ const m=document.querySelector('.more'); if(m) m.open=false; }
+function toggleJam(id){ const i=jam.indexOf(id); if(i>=0) jam.splice(i,1); else jam.push(id); saveJam(); toast(i>=0?'ירד מהסטליסט':'נוסף לסטליסט'); }
 
 /* ---------- editor ---------- */
 let audioContext;
@@ -917,7 +980,13 @@ async function resetChart(){
 
 /* ---------- misc ---------- */
 let tt=0;
-function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>t.classList.remove('show'),2600); }
+let toastUndo = null;
+function toast(m, undo){
+  const t=$('#toast'); toastUndo = undo || null;
+  t.innerHTML = esc(m) + (undo ? ' <button class="undo" id="toastUndo">ביטול</button>' : '');
+  t.classList.toggle('act', !!undo); t.classList.add('show'); clearTimeout(tt);
+  tt=setTimeout(()=>{ t.classList.remove('show','act'); toastUndo=null; }, undo ? 7000 : 2600);
+}
 function randomSong(){
   const pool = visible(); const ready = pool.filter(s=>hasChart(s.id));
   const from = ready.length ? ready : pool;
@@ -930,6 +999,7 @@ document.addEventListener('click', e=>{
   const rl = e.target.closest('a[data-recpath]');
   if(rl){ rec.opened = rl.dataset.recpath; LS.set('recopen', rec.opened); setTimeout(drawList); return; }
   const t = e.target.closest('button'); if(!t) return;
+  if(e.detail && !t.closest('dialog,.settingsbox,.menu')) t.blur();
   const d = t.dataset;
   if(d.open) return openSong(d.open);
   if(d.jam) return toggleJam(d.jam);
@@ -945,9 +1015,10 @@ document.addEventListener('click', e=>{
   const id = t.id, s = st.cur;
   const act = {
     tLib(){ st.tab='lib'; drawList(); }, tJam(){ st.tab='jam'; drawList(); }, tRec(){ st.tab='rec'; drawList(); },
-    jPlay(){ if(jam[0]) openSong(jam[0]); }, jClear(){ jam=[]; saveJam(); },
-    jShuf(){ for(let i=jam.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [jam[i],jam[j]]=[jam[j],jam[i]]; } saveJam(); },
-    jFill(){ const pool=all().filter(x=>!jam.includes(x.id)&&hasChart(x.id)); const rest=all().filter(x=>!jam.includes(x.id)); for(let k=0;k<5;k++){ const p=(k<3&&pool.length)?pool:rest; if(!p.length)break; const i=Math.floor(Math.random()*p.length); const x=p.splice(i,1)[0]; const ri=rest.indexOf(x); if(ri>=0)rest.splice(ri,1); const pi=pool.indexOf(x); if(pi>=0)pool.splice(pi,1); jam.push(x.id);} saveJam(); },
+    jPlay(){ if(jam[0]) openSong(jam[0]); }, jPlan(){ closeMore(); planJam(); },
+    toastUndo(){ const u=toastUndo; clearTimeout(tt); $('#toast').classList.remove('show','act'); toastUndo=null; if(u) u(); }, jClear(){ closeMore(); setJam([], 'הסטליסט נוקה'); },
+    jShuf(){ closeMore(); const next=jam.slice(); for(let i=next.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [next[i],next[j]]=[next[j],next[i]]; } setJam(next, 'הסדר עורבב'); },
+    jFill(){ closeMore(); const pool=all().filter(x=>!jam.includes(x.id)&&hasChart(x.id)); const rest=all().filter(x=>!jam.includes(x.id)); for(let k=0;k<5;k++){ const p=(k<3&&pool.length)?pool:rest; if(!p.length)break; const i=Math.floor(Math.random()*p.length); const x=p.splice(i,1)[0]; const ri=rest.indexOf(x); if(ri>=0)rest.splice(ri,1); const pi=pool.indexOf(x); if(pi>=0)pool.splice(pi,1); jam.push(x.id);} saveJam(); },
     back(){ if(st.stage) setStage(false); document.body.classList.remove('reading'); stopScroll(); },
     trU(){ trMap[s]=(trMap[s]||0)+1; if(trMap[s]>6)trMap[s]-=12; LS.set('tr',trMap); drawSheet(true); },
     trD(){ trMap[s]=(trMap[s]||0)-1; if(trMap[s]<-6)trMap[s]+=12; LS.set('tr',trMap); drawSheet(true); },
@@ -1012,12 +1083,24 @@ document.addEventListener('keydown', e=>{
     if(e.key==='+' || e.key==='='){ e.preventDefault(); return nudgeSpeed(1); }
     if(e.key==='-' || e.key==='_'){ e.preventDefault(); return nudgeSpeed(-1); }
   }
-  if(e.target.closest('button,summary,a')) return;
-  const i = jam.indexOf(st.cur);
-  if(e.key==='ArrowLeft' && i>=0 && jam[i+1]) openSong(jam[i+1]);
-  else if(e.key==='ArrowRight' && i>0) openSong(jam[i-1]);
-  else if(e.key===' ' && st.cur){ e.preventDefault(); st.scrolling?stopScroll():startScroll(); }
+  if(e.ctrlKey || e.metaKey || e.altKey || !st.cur) return;
+  /* Song keys work whatever button was tapped last: hands are on the instrument. */
+  if(e.key==='ArrowLeft'){ e.preventDefault(); return jamStep(1); }
+  if(e.key==='ArrowRight'){ e.preventDefault(); return jamStep(-1); }
+  /* Page-turn pedals send PageDown/PageUp: a screen down, and past the end the next song. */
+  if(e.key==='PageDown' || e.key==='PageUp'){ e.preventDefault(); return pageTurn(e.key==='PageDown' ? 1 : -1); }
+  if(e.key===' ' && !e.target.closest('button,summary,a')){ e.preventDefault(); st.scrolling?stopScroll():startScroll(); }
 });
+function jamStep(d){ const i = jam.indexOf(st.cur), id = i>=0 && jam[i+d]; if(id) openSong(id, {noListScroll:true}); }
+function pageTurn(d){
+  const chart = document.querySelector('.chartpane');
+  if(chart && chart.hidden) return turnPage(d);
+  const el = $('#sheet'), bar = el.querySelector('.bar'), step = el.clientHeight - (bar ? bar.offsetHeight : 0) - 60;
+  const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 4, atTop = el.scrollTop <= 4;
+  if(d > 0 && atEnd) return jamStep(1);
+  if(d < 0 && atTop) return jamStep(-1);
+  el.scrollTop += d*Math.max(120, step);
+}
 $('#sheet').addEventListener('wheel', ()=>{ if(st.scrolling){ acc=0; } }, {passive:true});
 $('#edForm').addEventListener('submit', saveChart);
 $('#chForm').addEventListener('submit', e=>{ e.preventDefault(); submitChord(); });
