@@ -261,3 +261,13 @@ body.dark dialog .dlg input,body.dark dialog .dlg textarea,body.dark dialog .dlg
   .body {padding:0; max-width:none}
   .txt {font-size:14pt !important}.ch {color:#000}
 }
+
+/* lyrics dialog: words on one side, the merged sheet on the other */
+dialog.wide {width:min(1100px,96vw)}
+.lyGrid {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:14px}
+.lyGrid textarea {min-height:52vh; font:1rem/1.5 Arial,"Arial Hebrew",sans-serif}
+.lyPrev {display:grid; gap:4px; align-content:start}
+.lyLabel {font-size:.9rem}
+.lyBox {height:52vh; overflow:auto; border:1px solid var(--line); border-radius:6px; padding:10px 14px; background:var(--paper); font-size:18px}
+.lyBox .txt {font-size:18px}
+@media (max-width:820px){.lyGrid {grid-template-columns:1fr}.lyGrid textarea,.lyBox {min-height:0; height:32vh}}

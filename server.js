@@ -5,13 +5,13 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
+const nodeCrypto = require('node:crypto');
 
 const ROOT = __dirname;
 const PORT = process.env.PORT || 3000;
 const SECRET = process.env.SITE_PASSWORD || '';
 const COOKIE = 'jamroom';
-const TOKEN = SECRET ? crypto.createHmac('sha256', SECRET).update('jam-room-v1').digest('hex') : '';
+const TOKEN = SECRET ? nodeCrypto.createHmac('sha256', SECRET).update('jam-room-v1').digest('hex') : '';
 const PUBLIC = /^\/(?:assets\/(?:og\.jpg|icon[\w.-]*)|manifest\.webmanifest|favicon\.ico)$/;
 /* Repository files that are not part of the website. */
 const HIDDEN = /^\/(?:\.|node_modules\/|tests\/|tools\/|functions\/|server\.js$|worker\.js$|wrangler\.jsonc$|package(?:-lock)?\.json$|eslint\.config\.js$|[^/]+\.md$)/i;
@@ -21,7 +21,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeNext = v => (typeof v === 'string' && v.startsWith('/') && !v.startsWith('//') && !v.startsWith('/\\') ? v : '/');
-const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const same = (a, b) => a.length === b.length && nodeCrypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 function loginPage(res, next, wrong) {
   res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });

@@ -16,7 +16,7 @@
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=2026.12.17">
+<link rel="stylesheet" href="styles.css?v=2026.12.17b">
 </head>
 <body>
 <header class="top">
@@ -106,6 +106,19 @@
 <label>בחירת קבצים<input id="srcFiles" type="file" accept=".json,application/json" multiple></label>
 <p id="srcResult" role="status"></p>
 <div class="r" style="justify-content:flex-end;flex:none"><button id="srcClear" class="btn" hidden>מחיקת דפי המקור מהדפדפן</button><button id="srcDone" class="btn">סגירה</button></div></div></dialog>
+<dialog id="lyDlg" class="wide"><form class="dlg" id="lyForm">
+<h2 id="lyTitle">הוספת מילים</h2>
+<p class="hint">הדביקו את מילות השיר (שיש לכם רשות להשתמש בהן). קטעים מופרדים בשורה ריקה, ואפשר לתת להם שם, למשל <code>[פזמון]</code> או <code># בית</code>. כל קטע מקבל את האקורדים של הקטע המתאים בדף, ואחר כך אפשר לכוונן ב״תיקון אקורדים״.</p>
+<div class="lyGrid">
+<label>מילים<textarea id="lyText" dir="auto" spellcheck="false" rows="14" maxlength="30000"></textarea></label>
+<div class="lyPrev"><span class="lyLabel">תצוגה מקדימה</span><div id="lyPreview" class="lyBox"></div></div>
+</div>
+<p id="lyInfo" class="hint" role="status"></p>
+<div class="r" style="justify-content:flex-end;flex:none">
+<button type="button" class="btn" id="lyCancel">ביטול</button>
+<button type="submit" class="btn red" id="lySave" disabled>שמירה</button>
+</div>
+</form></dialog>
 <dialog id="shareDlg"><div class="dlg"><h2>שיתוף הסטליסט</h2>
 <p>מי שפותח את הקישור או סורק את הקוד מקבל את הסטליסט בסדר הזה, בלי הרשמה.</p>
 <div class="qr" id="shQr"></div>
@@ -117,12 +130,12 @@
 <div class="r" style="justify-content:flex-end;flex:none"><button type="button" class="btn" id="setSkip">לא עכשיו</button><button type="button" class="btn red" id="setLoad">טעינת הסטליסט</button></div></div></dialog>
 <div class="toast" role="status" id="toast"></div>
 
-<script src="chords.js?v=2026.12.17"></script>
-<script src="songs.js?v=2026.12.17"></script>
-<script src="sources.js?v=2026.12.17"></script>
-<script src="jams.js?v=2026.12.17"></script>
-<script src="recordings.js?v=2026.12.17"></script>
-<script src="charts.js?v=2026.12.17"></script>
-<script src="app.js?v=2026.12.17"></script>
+<script src="chords.js?v=2026.12.17b"></script>
+<script src="songs.js?v=2026.12.17b"></script>
+<script src="sources.js?v=2026.12.17b"></script>
+<script src="jams.js?v=2026.12.17b"></script>
+<script src="recordings.js?v=2026.12.17b"></script>
+<script src="charts.js?v=2026.12.17b"></script>
+<script src="app.js?v=2026.12.17b"></script>
 </body>
 </html>

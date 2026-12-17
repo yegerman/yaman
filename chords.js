@@ -268,6 +268,130 @@
     ).join('\n{new_song}\n');
   }
 
+  /* ---------- lyrics: pasted words placed under a chart's chords ---------- */
+  /* What kind of part a heading names, in Hebrew or English. */
+  function partKind(name) {
+    const n = String(name || '').toLowerCase();
+    if (/pre[\s-]?chorus|קדם/.test(n)) return 'pre';
+    if (/chorus|refrain|hook|פזמון/.test(n)) return 'chorus';
+    if (/bridge|middle|גשר|מעבר/.test(n)) return 'bridge';
+    if (/intro|פתיחה/.test(n)) return 'intro';
+    if (/outro|coda|ending|סיום|סוף/.test(n)) return 'outro';
+    if (/solo|instrumental|interlude|סולו|אינסטרומנטלי/.test(n)) return 'solo';
+    if (/verse|בית/.test(n)) return 'verse';
+    return '';
+  }
+  const SUNG = new Set(['verse', 'chorus', 'bridge', 'pre', '']);
+  /* Bars of a chord row, with "x2" repeats and "%" (same bar again) expanded. */
+  function rowBars(line) {
+    const rp = line.match(/\s+(?:\(?\s*[xX×]\s*(\d+)\s*\)?|(\d+)\s*[xX×])\s*$/);
+    const core = rp ? line.slice(0, rp.index) : line, times = Math.min(16, +(rp ? (rp[1] || rp[2]) : 1) || 1);
+    const bars = [];
+    const cells = core.includes('|') ? core.split(/\|+/) : core.trim().split(/\s+/);
+    for (const cell of cells) {
+      const toks = cell.replace(/:/g, ' ').trim().split(/\s+/).filter(Boolean);
+      if (toks.length === 1 && toks[0] === '%' && bars.length) { bars.push(bars[bars.length - 1].slice()); continue; }
+      const chords = toks.map(t => t.replace(/^\(|\)$/g, '')).filter(isChord);
+      if (chords.length) bars.push(chords);
+    }
+    const out = [];
+    for (let i = 0; i < times; i++) out.push(...bars.map(b => b.slice()));
+    return out;
+  }
+  /* A chart split into its parts: heading, kind, bars of chords, and whether it already has words. */
+  function chartParts(text) {
+    const parts = []; let cur = null;
+    const start = (name) => { cur = { name, kind: partKind(name), bars: [], lines: [], words: false }; parts.push(cur); };
+    for (const line of String(text || '').replace(/\r/g, '').split('\n')) {
+      const sec = section(line);
+      if (sec) { start(sec); continue; }
+      if (sec === '' || !line.trim()) { if (cur) cur.lines.push(line); continue; }
+      if (!cur) start('');
+      cur.lines.push(line);
+      if (/\[[^\]]+\]/.test(line)) {
+        const { text: t, chords } = splitLine(line);
+        chords.map(c => c.name.trim()).filter(isChord).forEach(c => cur.bars.push([c]));
+        if (t.trim()) cur.words = true;
+      } else if (chordLine(line)) cur.bars.push(...rowBars(line));
+      else cur.words = true;
+    }
+    if (parts.length && !parts[0].name && !parts[0].words && parts.length > 1) parts[0].kind = 'intro';
+    return parts;
+  }
+  /* Pasted lyrics split into stanzas. Accepts "# Chorus", "[Chorus]", "[Verse 1: Name]" or
+     "פזמון:" headings, and drops the extras lyric sites add around the words. */
+  function lyricStanzas(text) {
+    const lines = String(text || '').replace(/\r/g, '').replace(/\u200f|\u200e/g, '').split('\n')
+      .map(l => l.replace(/\s+$/, ''))
+      .filter(l => !/^\s*\d+\s+contributors?\b/i.test(l) && !/^\s*(you might also like|embed|translations?)\s*$/i.test(l) && !/\blyrics\s*$/i.test(l.trim()) || /\[/.test(l))
+      .map(l => l.replace(/\d*\s*embed\s*$/i, ''));
+    const out = []; let cur = null;
+    const flush = () => { if (cur && cur.lines.length) out.push(cur); cur = null; };
+    for (const raw of lines) {
+      const l = raw.trim();
+      const head = l.match(/^#\s*(.+)$/) || l.match(/^\[([^\]]+)\]$/) || l.match(/^\(([^)]+)\)$/) && partKind(l) && l.match(/^\(([^)]+)\)$/) || (l.length < 30 && /:$/.test(l) && partKind(l) ? [l, l.slice(0, -1)] : null);
+      if (head) { flush(); cur = { name: head[1].split(':')[0].trim(), lines: [] }; continue; }
+      if (!l) { if (cur && cur.lines.length) flush(); continue; }
+      if (!cur) cur = { name: '', lines: [] };
+      cur.lines.push(l);
+    }
+    flush();
+    return out;
+  }
+  /* One line of words with chords placed over it: bar j of k starts at word j*W/k,
+     and chords sharing a bar split it evenly. Chords with no word left go at the end. */
+  function placeLine(words, bars) {
+    const W = words.length, at = Array.from({ length: W + 1 }, () => []);
+    bars.forEach((bar, j) => {
+      const s = Math.floor(j * W / bars.length), e = Math.floor((j + 1) * W / bars.length);
+      bar.forEach((c, i) => { const w = W ? s + Math.floor(i * Math.max(1, e - s) / bar.length) : 0; at[Math.min(w, W)].push(c); });
+    });
+    let out = '';
+    for (let i = 0; i < W; i++) {
+      const here = at[i];
+      out += (i ? ' ' : '') + (here.length > 1 ? here.slice(0, -1).map(c => `[${c}] `).join('') : '') + (here.length ? `[${here[here.length - 1]}]` : '') + words[i];
+    }
+    if (at[W].length) out += (W ? ' ' : '') + at[W].map(c => `[${c}]`).join(' ');
+    return out;
+  }
+  /* Merges pasted lyrics into a chart. Each stanza goes to the part its heading names
+     (or the next sung part), and that part's bars are spread over the stanza's lines.
+     Parts the lyrics skip stay as chord rows in their place. Returns the new chart text
+     and what was done, for the preview. */
+  function mergeLyrics(chartText, lyricsText) {
+    const parts = chartParts(chartText), stanzas = lyricStanzas(lyricsText);
+    const out = [], report = { stanzas: stanzas.length, matched: 0, noChords: 0, hadWords: parts.some(p => p.words) };
+    const emitPart = p => { if (p.name) out.push('# ' + p.name); p.lines.forEach(l => { if (!/\[[^\]]+\]/.test(l) || !p.words) out.push(l); }); out.push(''); };
+    let last = -1;
+    for (const st of stanzas) {
+      const kind = partKind(st.name);
+      const sung = parts.map((p, i) => i).filter(i => SUNG.has(parts[i].kind) && parts[i].bars.length);
+      let idx = -1;
+      if (kind) {
+        idx = parts.findIndex((p, i) => i > last && p.kind === kind && p.bars.length);
+        if (idx < 0) idx = parts.findIndex(p => p.kind === kind && p.bars.length);
+      }
+      if (idx < 0) idx = sung.find(i => i > last) ?? -1;
+      if (idx < 0 && sung.length) idx = sung[0];
+      if (idx > last) { for (let i = last + 1; i < idx; i++) emitPart(parts[i]); last = idx; }
+      const part = idx >= 0 ? parts[idx] : null;
+      out.push('# ' + (st.name || (part && part.name) || ''));
+      if (!part) { report.noChords++; out.push(...st.lines, ''); continue; }
+      report.matched++;
+      const L = st.lines.length;
+      let bars = part.bars;
+      if (bars.length < L) { const reps = Math.ceil(L / bars.length); bars = Array.from({ length: reps }, () => part.bars).flat(); bars = bars.slice(0, Math.max(L, part.bars.length * Math.floor(bars.length / part.bars.length))); }
+      st.lines.forEach((line, l) => {
+        const from = Math.floor(l * bars.length / L), to = Math.floor((l + 1) * bars.length / L);
+        out.push(placeLine(line.split(/\s+/).filter(Boolean), bars.slice(from, Math.max(to, from + 1))));
+      });
+      out.push('');
+    }
+    for (let i = last + 1; i < parts.length; i++) emitPart(parts[i]);
+    const text = out.join('\n').replace(/^# \n/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+    return { text, report };
+  }
+
   /* Search key: lower case, no niqqud, one form of geresh/gershayim, no punctuation. */
   function norm(s) {
     return String(s ?? '').toLowerCase().normalize('NFC')
@@ -276,7 +400,7 @@
       .replace(/['"()?.,!\-–־]/g, '').replace(/\s+/g, ' ').trim();
   }
 
-  const api = { esc, SH, FL, MX, IDX, CRE, isChord, names, tp, detectKey, shape, box, section, chordLine, chordSpans, barsHtml, render, splitLine, joinLine, barRow, parseSongbook, toChordPro, norm };
+  const api = { esc, SH, FL, MX, IDX, CRE, isChord, names, tp, detectKey, shape, box, section, chordLine, chordSpans, barsHtml, render, splitLine, joinLine, barRow, parseSongbook, toChordPro, norm, partKind, lyricStanzas, mergeLyrics };
   root.Chords = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

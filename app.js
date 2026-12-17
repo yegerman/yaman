@@ -316,7 +316,7 @@ function drawSheet(keepScroll){
   const compact = compactQ.matches, lang = s.lang==='en' ? 'en' : 'he';
   const fsGrp = `<div class="grp" ${view==='source'?'hidden':''}><button id="fsD">${ico('א−','הקטנת הכתב')}</button><button id="fsU">${ico('א+','הגדלת הכתב')}</button></div>`;
   const fixBtn = body && view!=='source' ? `<button id="fixT" class="btn ${st.fix?'on':''}" aria-pressed="${!!st.fix}">תיקון אקורדים</button>` : '';
-  const editBtn = `<button id="edit" class="btn">${body?'עריכה':'הוספת מילים ואקורדים'}</button>`;
+  const editBtn = `<button id="edit" class="btn">${body?'עריכה':'הוספת מילים ואקורדים'}</button>` + (view!=='source' ? `<button id="lyricsT" class="btn">הוספת מילים</button>` : '');
   const two = twoOn();
   el.innerHTML = `
     <div class="head">
@@ -720,6 +720,43 @@ function resetChart(){
   toast('דף הנגינה חזר לגרסת הלהקה', {label:'ביטול', fn(){ const back = {...localCharts, [id]:prev}; if(LS.set('charts', back)){ localCharts = back; if(st.cur===id) drawSheet(true); drawList(); } }});
 }
 
+/* ---------- lyrics: paste the words, they land under the chart's chords ---------- */
+let lyMerged = null, lyTimer = 0;
+function openLyrics(){
+  const s = byId(st.cur); if(!s) return;
+  $('#lyTitle').textContent = `הוספת מילים: ${s.title}`;
+  $('#lyText').value = ''; $('#lyText').style.direction = s.lang==='en' ? 'ltr' : 'rtl';
+  lyMerged = null; $('#lySave').disabled = true;
+  $('#lyPreview').innerHTML = '<p class="note">המילים יופיעו כאן עם האקורדים.</p>';
+  const c = chartOf(s.id);
+  $('#lyInfo').textContent = c && c.t && c.t.trim() ? 'האקורדים נלקחים מדף הנגינה של השיר.' : 'לשיר אין עדיין אקורדים: יישמרו המילים בלבד, ואת האקורדים מוסיפים ב״תיקון אקורדים״.';
+  $('#lyDlg').showModal(); $('#lyText').focus();
+}
+function previewLyrics(){
+  const s = byId(st.cur), c = chartOf(st.cur), words = $('#lyText').value;
+  if(!s || !words.trim()){ lyMerged = null; $('#lySave').disabled = true; $('#lyPreview').innerHTML = '<p class="note">המילים יופיעו כאן עם האקורדים.</p>'; return; }
+  const {text, report} = C.mergeLyrics(c ? c.t : '', words);
+  lyMerged = text;
+  const k = keyOf(c), used = new Set();
+  $('#lyPreview').innerHTML = `<div class="txt" dir="${s.lang==='en'?'ltr':'rtl'}" lang="${s.lang==='en'?'en':'he'}">${C.render(text, 0, names(k, 0), used)}</div>`;
+  const parts = [`${report.stanzas} קטעים`, report.matched ? `${report.matched} קיבלו אקורדים` : ''];
+  if(report.noChords) parts.push(`${report.noChords} בלי אקורדים`);
+  if(report.hadWords) parts.push('לשיר כבר יש מילים, והשמירה תחליף אותן');
+  $('#lyInfo').textContent = parts.filter(Boolean).join(' · ') + '.';
+  $('#lySave').disabled = false;
+}
+function saveLyrics(e){
+  e.preventDefault();
+  if(!lyMerged) return;
+  const id = st.cur, c = chartOf(id) || {k:'', capo:0};
+  const next = {...localCharts, [id]:{...c, t:lyMerged.slice(0,60000), k:c.k||'', capo:c.capo||0, at:Date.now(), by:null}};
+  if(!LS.set('charts', next)) return;
+  fixUndo.push({id, prev: localCharts[id] || null});
+  localCharts = next; lyMerged = null;
+  $('#lyDlg').close(); drawSheet(true); drawList();
+  toast('המילים נשמרו עם האקורדים. אפשר לכוונן ב״תיקון אקורדים״.', {label:'ביטול', fn(){ fixUndoLast(); }});
+}
+
 /* ---------- misc ---------- */
 let tt=0, toastAction=null;
 function toast(m, action, ms){
@@ -796,6 +833,7 @@ document.addEventListener('click', e=>{
     zmU(){ st.zoom=Math.min(2.5, st.zoom+.5); drawSource(); }, zmD(){ st.zoom=Math.max(1, st.zoom-.5); drawSource(); },
     doneImport(){ $('#book').close(); },
     rand: randomSong, newSong(){ $('#nsForm').reset(); $('#ns').showModal(); },
+    lyricsT: openLyrics, lyCancel(){ lyMerged = null; $('#lyDlg').close(); },
     edCancel: closeEditor, nsCancel(){ $('#ns').close(); }, edReset: resetChart,
     async shCopy(){ try { await navigator.clipboard.writeText($('#shLink').value); toast('הקישור הועתק'); } catch { $('#shLink').select(); toast('סמנו והעתיקו את הקישור'); } },
     async shNative(){ try { await navigator.share({title:'הסטליסט של הערב', url:$('#shLink').value}); } catch { /* cancelled */ } },
@@ -870,6 +908,8 @@ document.addEventListener('keydown', e=>{
 });
 $('#sheet').addEventListener('wheel', ()=>{ if(st.scrolling){ acc=0; } }, {passive:true});
 $('#edForm').addEventListener('submit', saveChart);
+$('#lyForm').addEventListener('submit', saveLyrics);
+$('#lyText').addEventListener('input', ()=>{ clearTimeout(lyTimer); lyTimer = setTimeout(previewLyrics, 200); });
 $('#chForm').addEventListener('submit', e=>{ e.preventDefault(); submitChord(); });
 $('#inForm').addEventListener('submit', saveInstr);
 $('#sheet').addEventListener('keydown', e=>{ const r = st.fix && e.key==='Enter' && e.target.closest('.instr'); if(r){ e.preventDefault(); openInstr({edit:+r.dataset.instr}); } });
