@@ -521,7 +521,90 @@
       .replace(/['"()?.,!\-–־]/g, '').replace(/\s+/g, ' ').trim();
   }
 
-  const api = { esc, SH, FL, MX, IDX, CRE, isChord, names, tp, detectKey, shape, box, section, chordLine, chordSpans, barsHtml, render, splitLine, joinLine, barRow, parseSongbook, toChordPro, norm, partKind, lyricStanzas, mergeLyrics, chordTones, voicing, boxFor, toNumeral, bassNote, capoAdvice, songMap, chartChords };
+  /* ---------- placing chords from a recording ---------- */
+  /* A chord label from an audio analysis ("A:min7", "C#:maj/3", "N", "Bbm") in this site's spelling, or null. */
+  function evName(label) {
+    const m = String(label || '').trim().match(/^([A-G][#b]?)(?::?([^/]*))?(?:\/.*)?$/); if (!m) return null;
+    let q = (m[2] || '').trim();
+    q = q.replace(/^maj$|^major$/i, '').replace(/^min$|^minor$/i, 'm').replace(/^min(?=\d)/i, 'm').replace(/^hdim7?$/i, 'm7b5');
+    const n = m[1] + q; return isChord(n) ? n : m[1];
+  }
+  const minorish = t => t && t.third === 3;
+  /* How alike two chords are once the recording is shifted by k semitones: same root and
+     same major/minor counts most, same root counts a little. */
+  function chordSim(a, b, k) {
+    if (!a || !b) return 0;
+    if ((a.root + 12) % 12 !== (b.root + k + 120) % 12) return 0;
+    return minorish(a) === minorish(b) ? 2 : 1;
+  }
+  /* Longest-common-subsequence pairing of two lists under a score; returns [i, j] pairs. */
+  function pairUp(A, B, score) {
+    const n = A.length, m = B.length, D = Array.from({ length: n + 1 }, () => new Float64Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) {
+      const s = score(A[i], B[j]);
+      D[i][j] = Math.max(D[i + 1][j], D[i][j + 1], s > 0 ? s + D[i + 1][j + 1] : 0);
+    }
+    const out = []; let i = 0, j = 0;
+    while (i < n && j < m) {
+      const s = score(A[i], B[j]);
+      if (s > 0 && D[i][j] === s + D[i + 1][j + 1]) { out.push([i, j]); i++; j++; }
+      else if (D[i + 1][j] >= D[i][j + 1]) i++; else j++;
+    }
+    return { pairs: out, score: D[0][0] };
+  }
+  const isLyricChordLine = l => /\[[^\]]+\]/.test(l) && l.match(/\[([^\]]+)\]/g).some(b => isChord(b.slice(1, -1).trim()));
+  /* The chart's sung lines without chords, for an alignment service. */
+  function lyricLines(text) {
+    return String(text || '').replace(/\r/g, '').split('\n').filter(l => l.trim() && section(l) === null && !chordLine(l))
+      .map(l => splitLine(l).text.replace(/\s+/g, ' ').trim()).filter(l => /[\p{L}]/u.test(l));
+  }
+  /* Moves inline chords to the syllable being sung when each chord starts in a recording.
+     events: [{t, name}] chord changes; words: [{t0, t1, w}] sung words in order.
+     Only chords that match the recording, on words that match it, move, and never more than a line away. */
+  function placeChords(text, events, words) {
+    const L = String(text || '').replace(/\r/g, '').split('\n');
+    const lines = L.map(l => (isLyricChordLine(l) ? splitLine(l) : null));
+    const cw = [], cc = [];
+    lines.forEach((ln, li) => {
+      if (!ln) return;
+      for (const m of ln.text.matchAll(/\S+/g)) { const n = norm(m[0]); if (n) cw.push({ li, start: m.index, end: m.index + m[0].length, n }); }
+      ln.chords.forEach((c, ci) => { const t = chordTones(c.name.trim()); if (t) cc.push({ li, ci, pos: c.pos, name: c.name, t }); });
+    });
+    const aw = (words || []).map(w => ({ ...w, n: norm(w.w) })).filter(w => w.n && isFinite(w.t0));
+    const wp = pairUp(cw, aw, (a, b) => (a.n === b.n ? 1 : 0)).pairs;
+    wp.forEach(([i, j]) => { cw[i].t0 = aw[j].t0; cw[i].t1 = isFinite(aw[j].t1) ? aw[j].t1 : aw[j].t0 + 0.3; });
+    const timed = cw.filter(w => w.t0 != null);
+    /* collapse repeats, then find the shift (capo, other key) that fits the chart best */
+    const ev = []; for (const e of events || []) { const name = evName(e.name); if (!name || !isFinite(e.t)) continue; if (ev.length && ev[ev.length - 1].name === name) continue; ev.push({ t: e.t, name, tn: chordTones(name) }); }
+    let best = { pairs: [], score: 0, k: 0 };
+    for (let k = 0; k < 12; k++) { const r = pairUp(cc, ev, (a, b) => chordSim(a.t, b.tn, k)); if (r.score > best.score) best = { ...r, k }; }
+    const moves = [];
+    for (const [i, j] of best.pairs) {
+      const c = cc[i], t = ev[j].t;
+      const inside = timed.filter(x => t >= x.t0 - 0.15 && t < x.t1);
+      let w = inside[inside.length - 1];
+      let pos;
+      if (w) {
+        const f = (t - w.t0) / Math.max(0.05, w.t1 - w.t0);
+        pos = f > 0.4 ? Math.min(w.end - 1, w.start + Math.round(f * (w.end - w.start))) : w.start;
+      } else {
+        w = timed.find(x => x.t0 > t && x.t0 - t < 1.2); if (!w) continue; pos = w.start;
+      }
+      if (Math.abs(w.li - c.li) > 1) continue;
+      const from = lines[c.li].text, to = lines[w.li].text;
+      if (w.li === c.li && pos === c.pos) continue;
+      /* a chord already at the start of the right word stays put */
+      if (w.li === c.li && c.pos >= w.start && c.pos < w.end && pos === w.start) continue;
+      moves.push({ name: c.name, from: { li: c.li, ci: c.ci, pos: c.pos, word: (from.slice(c.pos).match(/\S+/) || [''])[0] }, to: { li: w.li, pos, word: to.slice(w.start, w.end) } });
+    }
+    const out = lines.map(ln => ln && { text: ln.text, chords: ln.chords.map(c => ({ ...c })) });
+    for (const m of moves) out[m.from.li].chords[m.from.ci].del = true;
+    for (const m of moves) out[m.to.li].chords.push({ pos: m.to.pos, name: m.name });
+    const T = L.map((l, i) => (out[i] ? joinLine({ text: out[i].text, chords: out[i].chords.filter(c => !c.del) }) : l)).join('\n');
+    return { text: T, moves, shift: best.k, matched: { chords: best.pairs.length, of: cc.length, words: timed.length, ofWords: cw.length } };
+  }
+
+  const api = { esc, SH, FL, MX, IDX, CRE, isChord, names, tp, detectKey, shape, box, section, chordLine, chordSpans, barsHtml, render, splitLine, joinLine, barRow, parseSongbook, toChordPro, norm, partKind, lyricStanzas, mergeLyrics, chordTones, voicing, boxFor, toNumeral, bassNote, capoAdvice, songMap, chartChords, evName, lyricLines, placeChords };
   root.Chords = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

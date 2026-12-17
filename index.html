@@ -16,7 +16,7 @@
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=2026.12.17f">
+<link rel="stylesheet" href="styles.css?v=2026.12.17g">
 </head>
 <body>
 <header class="top">
@@ -108,6 +108,16 @@
 <label>בחירת קבצים<input id="srcFiles" type="file" accept=".json,application/json" multiple></label>
 <p id="srcResult" role="status"></p>
 <div class="r" style="justify-content:flex-end;flex:none"><button id="srcClear" class="btn" hidden>מחיקת דפי המקור מהדפדפן</button><button id="srcDone" class="btn">סגירה</button></div></div></dialog>
+<dialog id="alDlg" class="wide"><form class="dlg" id="alForm">
+<h2>תיקון לפי הקלטה</h2>
+<p class="hint">מקליטים את השיר, או בוחרים קובץ שמע (mp3, wav, m4a). Music AI מזהה מתי מתחלף כל אקורד ומתי שרים כל מילה, והאקורדים זזים מעל ההברה הנכונה. האקורדים עצמם לא משתנים. ההקלטה נמחקת אצלם כשהעיבוד נגמר.</p>
+<div id="alBody"></div>
+<p id="alInfo" class="hint" role="status" aria-live="polite"></p>
+<div class="r" style="justify-content:flex-end;flex:none">
+<button type="button" class="btn" id="alCancel">סגירה</button>
+<button type="submit" class="btn red" id="alApply" hidden>להחיל</button>
+</div>
+</form></dialog>
 <dialog id="lyDlg" class="wide"><form class="dlg" id="lyForm">
 <h2 id="lyTitle">הוספת מילים</h2>
 <p class="hint">הדביקו את מילות השיר (שיש לכם רשות להשתמש בהן). קטעים מופרדים בשורה ריקה, ואפשר לתת להם שם, למשל <code>[פזמון]</code> או <code># בית</code>. כל קטע מקבל את האקורדים של הקטע המתאים בדף, ואחר כך אפשר לכוונן ב״תיקון אקורדים״.</p>
@@ -153,13 +163,13 @@
 <div id="beatFlash" class="beatflash" aria-hidden="true"></div>
 <div id="printArea" class="printarea" hidden></div>
 
-<script src="chords.js?v=2026.12.17f"></script>
-<script src="i18n.js?v=2026.12.17f"></script>
-<script src="songs.js?v=2026.12.17f"></script>
-<script src="sources.js?v=2026.12.17f"></script>
-<script src="jams.js?v=2026.12.17f"></script>
-<script src="recordings.js?v=2026.12.17f"></script>
-<script src="charts.js?v=2026.12.17f"></script>
-<script src="app.js?v=2026.12.17f"></script>
+<script src="chords.js?v=2026.12.17g"></script>
+<script src="i18n.js?v=2026.12.17g"></script>
+<script src="songs.js?v=2026.12.17g"></script>
+<script src="sources.js?v=2026.12.17g"></script>
+<script src="jams.js?v=2026.12.17g"></script>
+<script src="recordings.js?v=2026.12.17g"></script>
+<script src="charts.js?v=2026.12.17g"></script>
+<script src="app.js?v=2026.12.17g"></script>
 </body>
 </html>

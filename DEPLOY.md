@@ -15,6 +15,26 @@ Node.js app (`server.js`) behind one shared band password.
   `~/jamroom-data/band.json`, outside the deployed folder so deploys keep it.
 - Changing the password signs everyone out; they log in again once.
 
+### Fixing chord positions from a recording (Music AI, optional)
+
+The "Fix from a recording" button in chord fixing sends a recording and the song's words
+to Music AI (the API behind Moises), which reports when each chord starts and when each
+word is sung; chords then move over the right syllable. Without a key the button explains
+that it is off, and chords can still be moved by hand (long-press a chord).
+
+1. Sign up at music.ai (pay as you go: about $0.04 a minute for chords and $0.09 a minute
+   for lyric alignment, so about $0.50 for a 4-minute song).
+2. In the Music AI dashboard create a workflow with the slug `jam-room-align`, with two
+   modules: **Chords** (input: the workflow's `inputUrl`) and **Lyrics and Speech
+   Alignment** (audio: `inputUrl`, text: `lyricsUrl`, language: `language`). Keep both
+   outputs. Another slug works too: set `MUSIC_AI_WORKFLOW`.
+3. In hPanel → Node.js → Environment variables add `MUSIC_AI_API_KEY`. Never put the key
+   in the repository or in chat.
+
+The server deletes each Music AI job, recording included, as soon as it has read the
+result. Not yet tried against the live API: the first real song is the test, especially
+for Hebrew.
+
 The Cloudflare setup below still works if the site ever moves there.
 
 ## Cloudflare (alternative)

@@ -353,3 +353,13 @@ body.readable .txt,body.readable .side {font-family:Verdana,Tahoma,"Arial Hebrew
 /* the settings menu scrolls on its own when it is taller than the screen */
 .settingsbox {max-height:calc(100dvh - 150px); overflow:auto; overscroll-behavior:contain}
 @media (max-width:820px){.settingsbox {max-height:calc(100dvh - 120px)}}
+
+/* placing chords from a recording */
+.alPick {gap:10px; align-items:center; flex-wrap:wrap}
+.alTime {font:600 1.4rem/1 ui-monospace,monospace; min-width:4ch}
+.alWait {display:flex; gap:12px; align-items:center; padding:18px 0}
+.spin {width:22px; height:22px; border:3px solid var(--line); border-top-color:var(--red,#c33); border-radius:50%; animation:spin .9s linear infinite}
+@keyframes spin {to {transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin {animation-duration:3s}}
+.alList {max-height:22vh; overflow:auto; margin:6px 0 10px; padding-inline-start:18px; columns:2 220px}
+.alPrev {height:34vh}

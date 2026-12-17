@@ -141,7 +141,29 @@ function fixUndoLast(){
   drawSheet(true);
 }
 const fixMove = d => fixSel && fixApply(fixSel.li, ln=>{ const c = ln.chords[fixSel.ci]; if(c) c.pos += d; return c; });
-const fixMoveTo = (sel, pos) => fixApply(sel.li, ln=>{ const c = ln.chords[sel.ci]; if(c) c.pos = pos; return c; });
+/* Moves a chord to a spot, on its own line or on another one. */
+function fixMoveTo(sel, pos, li = sel.li){
+  if(li === sel.li) return fixApply(sel.li, ln=>{ const c = ln.chords[sel.ci]; if(c) c.pos = pos; return c; });
+  let moved = null;
+  if(!fixText(L=>{
+    if(L[sel.li] == null || L[li] == null) return false;
+    const from = splitLine(L[sel.li]), c = from.chords.splice(sel.ci, 1)[0]; if(!c) return false;
+    const to = splitLine(L[li]); moved = {pos, name:c.name}; to.chords.push(moved);
+    L[sel.li] = joinLine(from); L[li] = joinLine(to);
+  })) return;
+  fixSel = {li, ci: splitLine(chartOf(st.cur).t.replace(/\r/g,'').split('\n')[li]).chords.findIndex(x=>x.pos === moved.pos && x.name === moved.name)};
+  drawSheet(true);
+}
+/* A long press on a chord while playing opens chord fixing with that chord picked. */
+function fixFromPlay(ch){
+  const all = [...document.querySelectorAll('#sheet .txt .ly .ch')].filter(b=>b.textContent.trim());
+  const n = all.indexOf(ch); if(n < 0) return;
+  stopScroll(); st.fix = true; fixSel = null; drawSheet(true);
+  const fx = [...document.querySelectorAll('#sheet .fixln .ch[data-ci]')][n]; if(!fx) return;
+  fixSel = {li:+fx.closest('.fixln').dataset.li, ci:+fx.dataset.ci}; drawSheet(true);
+  document.querySelector('#sheet .ch.sel')?.scrollIntoView({block:'center'});
+  toast(T('גע במקום הנכון, גם בשורה אחרת'), {label:T('סיום'), fn(){ st.fix = false; fixSel = null; drawSheet(true); }}, 6000);
+}
 const fixDelete = () => fixSel && fixApply(fixSel.li, ln=>{ ln.chords.splice(fixSel.ci, 1); return null; });
 function fixRename(){
   if(!fixSel) return; const sel = fixSel, c = chartOf(st.cur);
@@ -228,7 +250,7 @@ function fixBar(){
     <p class="hint">${fixSel ? 'גררו את האקורד, הזיזו בחצים, או לחצו על מקום בשורה כדי להעביר אותו לשם.' : 'לחצו על אקורד כדי לבחור אותו, או על מקום במילים כדי להוסיף אקורד. לחיצה על שורת תיבות עורכת אותה. האקורדים מוצגים בסולם המקורי.'}</p>
     <div class="grp"><button id="fxR" ${off}>${ico('→','הזזה ימינה')}</button><button id="fxL" ${off}>${ico('←','הזזה שמאלה')}</button></div>
     <button class="btn" id="fxName" ${off}>שינוי אקורד</button><button class="btn" id="fxDel" ${off}>מחיקה</button><button class="btn" id="fxFlip" ${off}>היפוך השורה</button>
-    <button class="btn" id="fxUndo" ${undoCount(st.cur) ? '' : 'disabled'}>ביטול פעולה</button><button class="btn" id="fxExport">ייצוא תיקונים</button><button class="btn red" id="fxDone">סיום</button></div>`;
+    <button class="btn" id="fxUndo" ${undoCount(st.cur) ? '' : 'disabled'}>ביטול פעולה</button><button class="btn" id="alOpen">תיקון לפי הקלטה</button><button class="btn" id="fxExport">ייצוא תיקונים</button><button class="btn red" id="fxDone">סיום</button></div>`;
 }
 
 /* ---------- list ---------- */
@@ -1159,6 +1181,7 @@ document.addEventListener('click', e=>{
     scr(){ st.scrolling?stopScroll():startScroll(); },
     fixT(){ stopScroll(); st.fix = !st.fix; fixSel = null; drawSheet(true); }, fxDone(){ st.fix = false; fixSel = null; drawSheet(true); },
     fxR(){ fixMove(byId(s).lang==='en' ? 1 : -1); }, fxL(){ fixMove(byId(s).lang==='en' ? -1 : 1); },
+    alOpen: openAlign, alCancel(){ alignStop(); $('#alDlg').close(); }, alRec: alignRecord, alStop(){ alRec && alRec.stop(); },
     fxName: fixRename, fxDel: fixDelete, fxFlip: fixFlip, fxUndo: fixUndoLast, fxExport: exportFixes,
     chCancel(){ chPending = null; $('#chDlg').close(); },
     inCancel(){ instrAt = null; $('#inDlg').close(); }, inDel: deleteInstr,
@@ -1233,6 +1256,103 @@ $('.tabs').addEventListener('keydown', e=>{
 let pointerFocus = true;
 document.addEventListener('pointerdown', ()=>{ pointerFocus = true; }, true);
 document.addEventListener('keydown', e=>{ if(e.key === 'Tab') pointerFocus = false; }, true);
+/* ---------- placing chords from a recording (Music AI, through the server) ---------- */
+let alRec = null, alStream = null, alPoll = null, alResult = null;
+function alignStop(){
+  clearTimeout(alPoll); alPoll = null;
+  if(alRec && alRec.state !== 'inactive'){ alRec.onstop = null; alRec.stop(); }
+  alRec = null; if(alStream){ alStream.getTracks().forEach(t=>t.stop()); alStream = null; }
+}
+const alSay = m => { $('#alInfo').textContent = T(m); };
+async function openAlign(){
+  const c = chartOf(st.cur); if(!c || !c.t) return;
+  alignStop(); alResult = null; $('#alApply').hidden = true; alSay('');
+  $('#alBody').innerHTML = `<p class="note">${T('בודק את השרת…')}</p>`;
+  $('#alDlg').showModal();
+  let on = false; try { on = (await (await fetch('/api/align')).json()).on; } catch { /* offline or a static host */ }
+  if(!on){ $('#alBody').innerHTML = `<p class="note">${T('התיקון לפי הקלטה עוד לא מחובר. צריך להגדיר בשרת את MUSIC_AI_API_KEY (ההסבר ב-DEPLOY.md). עד אז אפשר להזיז אקורדים ביד: לחיצה ארוכה על אקורד.')}</p>`; return; }
+  $('#alBody').innerHTML = `<div class="r alPick">
+    <button type="button" class="btn red" id="alRec">● ${T('הקלטה')}</button>
+    <label class="btn">${T('בחירת קובץ שמע')}<input type="file" id="alFile" accept="audio/*" hidden></label></div>
+    <p class="hint">${T('כדאי להקליט את השיר מתחילתו, כשהשירה ברורה. הקלטה מהמיקסר עובדת הכי טוב.')}</p>`;
+  $('#alFile').addEventListener('change', e=>{ const f = e.target.files[0]; if(f) alignSend(f); });
+}
+async function alignRecord(){
+  try { alStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}}); }
+  catch { return alSay('אין גישה למיקרופון. אפשר לאשר אותה בדפדפן, או לבחור קובץ.'); }
+  const parts = []; alRec = new window.MediaRecorder(alStream);
+  alRec.ondataavailable = e => { if(e.data.size) parts.push(e.data); };
+  alRec.onstop = () => { const b = new Blob(parts, {type: alRec.mimeType}); alignStop(); alignSend(b); };
+  alRec.start(1000); const t0 = Date.now();
+  $('#alBody').innerHTML = `<div class="r alPick"><button type="button" class="btn red on" id="alStop">■ ${T('עצירה ושליחה')}</button><span class="alTime" id="alTime">0:00</span></div>`;
+  const tick = () => { if(!alRec) return; const s = Math.floor((Date.now()-t0)/1000), el = $('#alTime'); if(el) el.textContent = `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; if(s >= 900) return alRec.stop(); setTimeout(tick, 500); };
+  tick();
+}
+/* Music AI takes wav, mp3 or m4a; anything else (a browser recording) becomes a small mono wav. */
+async function toUpload(blob){
+  const t = (blob.type || '').split(';')[0];
+  if(/^audio\/(wav|x-wav|wave|mpeg|mp3|mp4|x-m4a|m4a)$/.test(t)) return {body: blob, type: t};
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const buf = await ctx.decodeAudioData(await blob.arrayBuffer()); ctx.close();
+  const rate = 22050, len = Math.ceil(buf.duration * rate), off = new window.OfflineAudioContext(1, len, rate);
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
+  const pcm = (await off.startRendering()).getChannelData(0), out = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+  const w = (o, s) => [...s].forEach((ch, i) => out.setUint8(o + i, ch.charCodeAt(0)));
+  w(0,'RIFF'); out.setUint32(4, 36 + pcm.length*2, true); w(8,'WAVEfmt '); out.setUint32(16,16,true); out.setUint16(20,1,true); out.setUint16(22,1,true);
+  out.setUint32(24,rate,true); out.setUint32(28,rate*2,true); out.setUint16(32,2,true); out.setUint16(34,16,true); w(36,'data'); out.setUint32(40,pcm.length*2,true);
+  for(let i = 0; i < pcm.length; i++) out.setInt16(44 + i*2, Math.max(-1, Math.min(1, pcm[i])) * 0x7fff, true);
+  return {body: new Blob([out], {type:'audio/wav'}), type:'audio/wav'};
+}
+async function alignSend(blob){
+  const id = st.cur, c = chartOf(id), song = byId(id); if(!c) return;
+  $('#alBody').innerHTML = `<div class="alWait"><span class="spin" aria-hidden="true"></span><span id="alStage"></span></div>`;
+  const stage = m => { const el = $('#alStage'); if(el) el.textContent = T(m); };
+  try {
+    stage('מכין את ההקלטה…');
+    const up = await toUpload(blob);
+    if(up.body.size > 60e6) throw new Error(T('ההקלטה ארוכה מדי (עד 60MB).'));
+    const r1 = await fetch('/api/align', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({lyrics: C.lyricLines(c.t).join('\n'), lang: song.lang === 'en' ? 'en' : 'he'})});
+    if(!r1.ok) throw new Error((await r1.json().catch(()=>({}))).error || r1.status);
+    const {id: job} = await r1.json();
+    stage('שולח ל-Music AI…');
+    const r2 = await fetch('/api/align/' + job, {method:'POST', headers:{'Content-Type': up.type}, body: up.body});
+    if(!r2.ok) throw new Error((await r2.json().catch(()=>({}))).error || r2.status);
+    stage('Music AI מנתח את השיר. זה לוקח בערך דקה…');
+    const t0 = Date.now();
+    const poll = async () => {
+      if(!$('#alDlg').open) return;
+      let v; try { v = await (await fetch('/api/align/' + job)).json(); } catch { v = {state:'running'}; }
+      if(v.state === 'failed') return alignFail(v.error);
+      if(v.state !== 'done'){ if(Date.now() - t0 > 15*60e3) return alignFail('timeout'); alPoll = setTimeout(poll, 4000); return; }
+      alignShow(id, v);
+    };
+    alPoll = setTimeout(poll, 3000);
+  } catch(e){ alignFail(e.message); }
+}
+function alignFail(err){ $('#alBody').innerHTML = `<p class="note">${T('העיבוד לא הצליח.')} ${esc(String(err || ''))}</p>`; }
+function alignShow(id, v){
+  const c = chartOf(id); if(!c || st.cur !== id) return;
+  const r = C.placeChords(c.t, v.chords || [], v.words || []);
+  const pc = r.matched.ofWords ? Math.round(100 * r.matched.words / r.matched.ofWords) : 0;
+  if(!r.moves.length){
+    $('#alBody').innerHTML = `<p class="note">${pc < 40 ? T('ההקלטה לא תאמה מספיק את המילים בדף') + ` (${pc}%)` : T('כל האקורדים כבר במקום. אין מה להזיז.')}</p>`;
+    return;
+  }
+  alResult = {id, text: r.text};
+  const L = r.text.split('\n'), moved = new Set(r.moves.map(m=>m.to.li));
+  const used = new Set(), rows = [...moved].sort((a,b)=>a-b).slice(0, 40).map(li => C.render(L[li], 0, names(keyOf(c), 0), used)).join('');
+  $('#alBody').innerHTML = `<p>${r.moves.length} ${T('אקורדים יזוזו')} · ${T('מילים שזוהו')}: ${pc}%</p>
+    <ul class="alList">${r.moves.slice(0, 60).map(m=>`<li><b dir="ltr">${esc(m.name)}</b> ${esc(m.from.word || '·')} ← <b>${esc(m.to.word)}</b></li>`).join('')}</ul>
+    <div class="lyBox alPrev"><div class="txt show-all" dir="${byId(id).lang==='en'?'ltr':'rtl'}">${rows}</div></div>`;
+  $('#alApply').hidden = false;
+  if(pc < 60) alSay('חלק מהמילים לא זוהו. כדאי לעבור על התוצאה לפני שמחילים.');
+}
+$('#alForm').addEventListener('submit', e=>{
+  e.preventDefault(); if(!alResult || alResult.id !== st.cur) return;
+  const t = alResult.text; alResult = null;
+  if(fixText(L=>{ L.splice(0, L.length, ...t.split('\n')); })){ $('#alDlg').close(); st.fix = true; fixSel = null; drawSheet(true); toast(T('האקורדים הוזזו. אפשר לבטל ב״ביטול פעולה״.')); }
+});
+$('#alDlg').addEventListener('close', alignStop);
 /* Keys and page-turner pedals drive the song wherever the focus was left by a tap.
    A button reached with the keyboard (focus-visible) still takes Space and Enter itself. */
 document.addEventListener('keydown', e=>{
@@ -1284,29 +1404,39 @@ $('#sheet').addEventListener('click', e=>{
     return drawSheet(true);
   }
   const hit = caretOffset(e.clientX, e.clientY);
-  if(hit && fixSel && hit.li === fixSel.li) return fixMoveTo(fixSel, hit.pos);
+  if(hit && fixSel) return fixMoveTo(fixSel, hit.pos, hit.li);
   if(hit) return askChord('הוספת אקורד', '', name=>fixApply(hit.li, ln=>{ const c = {pos:hit.pos, name}; ln.chords.push(c); return c; }));
   if(fixSel){ fixSel = null; drawSheet(true); }
 });
 $('#sheet').addEventListener('pointerdown', e=>{
   const ch = st.fix && e.target.closest('.fixln .ch[data-ci]'); if(!ch) return;
-  fixDrag = {ch, x:e.clientX, moved:false, sel:{li:+ch.closest('.fixln').dataset.li, ci:+ch.dataset.ci}};
+  fixDrag = {ch, x:e.clientX, y:e.clientY, moved:false, sel:{li:+ch.closest('.fixln').dataset.li, ci:+ch.dataset.ci}};
   try { ch.setPointerCapture(e.pointerId); } catch { /* capture is optional */ }
 });
 $('#sheet').addEventListener('pointermove', e=>{
-  if(!fixDrag) return; const dx = e.clientX - fixDrag.x;
-  if(Math.abs(dx) > 6) fixDrag.moved = true;
-  if(fixDrag.moved) fixDrag.ch.style.transform = `translateX(${dx}px)`;
+  if(!fixDrag) return; const dx = e.clientX - fixDrag.x, dy = e.clientY - fixDrag.y;
+  if(Math.hypot(dx, dy) > 6) fixDrag.moved = true;
+  if(fixDrag.moved) fixDrag.ch.style.transform = `translate(${dx}px,${dy}px)`;
 });
 const endFixDrag = e=>{
   if(!fixDrag) return; const d = fixDrag; fixDrag = null; d.ch.style.transform = '';
   if(!d.moved || e.type === 'pointercancel') return;
   fixDragged = true; setTimeout(()=>{ fixDragged = false; }, 300);
-  const r = d.ch.nextElementSibling.getBoundingClientRect();
-  const hit = caretOffset(e.clientX, r.top + r.height/2);
-  if(hit && hit.li === d.sel.li) fixMoveTo(d.sel, hit.pos);
+  const r = d.ch.nextElementSibling.getBoundingClientRect(), dy = e.clientY - d.y;
+  const hit = caretOffset(e.clientX, r.top + r.height/2 + dy);
+  if(hit) fixMoveTo(d.sel, hit.pos, hit.li);
 };
 $('#sheet').addEventListener('pointerup', endFixDrag);
+let pressT = null;
+$('#sheet').addEventListener('pointerdown', e=>{
+  if(st.fix) return; const ch = e.target.closest('.txt .ly .ch'); if(!ch || !ch.textContent.trim()) return;
+  const x = e.clientX, y = e.clientY;
+  pressT = setTimeout(()=>{ pressT = null; fixFromPlay(ch); }, 550);
+  const cancel = ev=>{ if(ev.type !== 'pointermove' || Math.hypot(ev.clientX - x, ev.clientY - y) > 10){ clearTimeout(pressT); pressT = null; off(); } };
+  const off = ()=>['pointerup','pointercancel','pointermove'].forEach(t=>window.removeEventListener(t, cancel));
+  ['pointerup','pointercancel','pointermove'].forEach(t=>window.addEventListener(t, cancel));
+});
+$('#sheet').addEventListener('contextmenu', e=>{ if(!st.fix && e.target.closest('.txt .ly .ch')) e.preventDefault(); });
 $('#sheet').addEventListener('pointercancel', endFixDrag);
 $('#nsForm').addEventListener('submit', e=>{
   e.preventDefault();

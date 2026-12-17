@@ -14,7 +14,7 @@ const COOKIE = 'jamroom';
 const TOKEN = SECRET ? nodeCrypto.createHmac('sha256', SECRET).update('jam-room-v1').digest('hex') : '';
 const PUBLIC = /^\/(?:assets\/(?:og\.jpg|icon[\w.-]*)|manifest\.webmanifest|favicon\.ico)$/;
 /* Repository files that are not part of the website. */
-const HIDDEN = /^\/(?:\.|node_modules\/|tests\/|tools\/|functions\/|server\.js$|worker\.js$|wrangler\.jsonc$|package(?:-lock)?\.json$|eslint\.config\.js$|[^/]+\.md$)/i;
+const HIDDEN = /^\/(?:\.|node_modules\/|tests\/|tools\/|functions\/|lib\/|server\.js$|worker\.js$|wrangler\.jsonc$|package(?:-lock)?\.json$|eslint\.config\.js$|[^/]+\.md$)/i;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.mp4': 'video/mp4', '.txt': 'text/plain; charset=utf-8' };
@@ -135,11 +135,71 @@ function readJson(req, max, cb) {
   req.on('data', d => { body += d; if (body.length > max) req.destroy(); });
   req.on('end', () => { let v; try { v = JSON.parse(body || '{}'); } catch { v = undefined; } cb(v); });
 }
+/* ---------- chord placement from a recording (Music AI) ---------- */
+const MAI_KEY = process.env.MUSIC_AI_API_KEY || '';
+const MAI_FLOW = process.env.MUSIC_AI_WORKFLOW || 'jam-room-align';
+const musicai = require('./lib/musicai.js');
+const mai = MAI_KEY ? musicai.client({ apiKey: MAI_KEY, base: process.env.MUSIC_AI_BASE || undefined }) : null;
+const aligns = new Map(); /* our id -> {lyrics, lang, job, state, result, error, at} */
+const AUDIO = { 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/m4a': 'm4a' };
+setInterval(() => { const old = Date.now() - 3600e3; for (const [k, v] of aligns) if (v.at < old) aligns.delete(k); }, 600e3).unref();
+function readRaw(req, max, cb) {
+  const chunks = []; let n = 0;
+  req.on('data', d => { n += d.length; if (n > max) { req.destroy(); return; } chunks.push(d); });
+  req.on('end', () => cb(Buffer.concat(chunks)));
+}
+async function alignStart(a, audio, type) {
+  try {
+    const [inputUrl, lyricsUrl] = await Promise.all([mai.upload(audio, type), mai.upload(Buffer.from(a.lyrics, 'utf8'), 'text/plain; charset=utf-8')]);
+    a.job = await mai.start(MAI_FLOW, { inputUrl, lyricsUrl, language: a.lang });
+    a.state = 'running';
+  } catch (e) { a.state = 'failed'; a.error = String(e.message || e).slice(0, 200); }
+}
+async function alignPoll(a) {
+  if (a.state !== 'running' || a.busy) return; a.busy = true;
+  try {
+    const j = await mai.job(a.job);
+    if (j.status === 'FAILED') { a.state = 'failed'; a.error = String((j.error && (j.error.message || j.error)) || 'failed').slice(0, 200); mai.remove(a.job); }
+    if (j.status === 'SUCCEEDED') {
+      const out = await mai.outputs(j.result);
+      a.result = { chords: musicai.chordsFrom(out), words: musicai.wordsFrom(out) };
+      a.state = 'done'; mai.remove(a.job); /* the recording does not stay with Music AI */
+    }
+  } catch (e) { a.state = 'failed'; a.error = String(e.message || e).slice(0, 200); }
+  a.busy = false;
+}
+function handleAlign(req, res, url, id, ok) {
+  if (req.method === 'GET' && !id) return ok(200, { on: !!mai });
+  if (!mai) return ok(501, { error: 'no-key' });
+  if (req.method === 'POST' && !id) return readJson(req, 40000, v => {
+    if (!v || typeof v.lyrics !== 'string' || !v.lyrics.trim()) return ok(400, { error: 'no lyrics' });
+    if (aligns.size > 50) return ok(429, { error: 'busy' });
+    const key = nodeCrypto.randomBytes(12).toString('hex');
+    aligns.set(key, { lyrics: v.lyrics.slice(0, 30000), lang: /^(he|en|ru)$/.test(v.lang) ? v.lang : 'he', state: 'waiting', at: Date.now() });
+    ok(200, { id: key });
+  });
+  const a = aligns.get(id); if (!a) return ok(404, { error: 'unknown' });
+  if (req.method === 'POST' && a.state === 'waiting') {
+    const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (!AUDIO[type]) return ok(415, { error: 'audio must be wav, mp3 or m4a' });
+    return readRaw(req, 60e6, buf => {
+      if (!buf.length) return ok(400, { error: 'empty' });
+      a.state = 'uploading'; ok(202, { state: a.state });
+      alignStart(a, buf, type);
+    });
+  }
+  if (req.method === 'GET') {
+    alignPoll(a);
+    return ok(200, a.state === 'done' ? { state: 'done', ...a.result } : { state: a.state, error: a.error });
+  }
+  return ok(405, { error: 'method' });
+}
 function handleApi(req, res, url) {
   const ok = (code, v) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(v === undefined ? '' : JSON.stringify(v)); };
   const parts = url.pathname.split('/').filter(Boolean); /* api, kind, id, action */
   const [, kind, id, action] = parts;
   if (id != null && !SONG_ID.test(id)) return ok(400, { error: 'bad id' });
+  if (kind === 'align') return handleAlign(req, res, url, id, ok);
   if (kind === 'band' && req.method === 'GET') return ok(200, bandView());
   if (kind === 'charts' && id && req.method === 'PUT') return readJson(req, 90000, v => {
     const c = cleanChart(v); if (!c) return ok(400, { error: 'bad chart' });
