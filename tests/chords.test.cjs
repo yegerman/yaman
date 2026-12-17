@@ -116,3 +116,16 @@ test('hebrew and english part names are recognised', () => {
   assert.equal(C.partKind('מעבר'), 'bridge');
   assert.equal(C.partKind('Pre-Chorus'), 'pre');
 });
+
+test('Israeli songbook notation reads as the chord it means', () => {
+  const C = require('../chords.js');
+  assert.deepStrictEqual(C.chordTones('F+7').pcs.sort((a, b) => a - b), [0, 4, 5, 9]);      // Fmaj7
+  assert.ok(C.chordTones('Bb+11/D').pcs.includes(3));                         // add11 (Eb)
+  assert.ok(C.chordTones('Dm2').pcs.includes(4));                             // minor add2 (E)
+  assert.deepStrictEqual(C.chordTones('E4').pcs.sort((a, b) => a - b), [4, 9, 11]);          // sus4
+  assert.deepStrictEqual(C.chordTones('C+').pcs.sort((a, b) => a - b), [0, 4, 8]);           // plain + is still aug
+  assert.ok(C.isChord('F#7/4-3'));
+  assert.ok(C.chordTones('F#7/4-3').pcs.includes(11));                        // B, the suspended 4th
+  assert.match(C.tp('F#7/4-3', 2, C.names('F#', 0)), /^(G#|Ab)7\/4-3$/);
+  for (const n of ['F+7', 'Bb+11/D', 'Dm2', 'F#7/4-3']) for (const i of ['guitar', 'uke', 'piano']) assert.ok(C.boxFor(n, i), n + ' ' + i);
+});

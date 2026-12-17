@@ -11,7 +11,7 @@
   const MX = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
   const IDX = { C: 0, 'B#': 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, Fb: 4, 'E#': 5, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11, Cb: 11 };
   const CRE = /^([A-G])([#b]?)((?:maj|min|dim|aug|sus|add|m|M|\+|°|ø|\d|\(|\)|#|b)*)(?:\/([A-G])([#b]?))?$/;
-  const isChord = t => CRE.test(t);
+  const isChord = t => CRE.test(t) || /^[A-G][#b]?m?7?\/4-3$/.test(t);
   const FLATKEYS = new Set(['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Dm', 'Gm', 'Cm', 'Fm', 'Bbm', 'Ebm']);
 
   /* Which spelling (sharps or flats) to use for a key moved by n semitones. */
@@ -23,6 +23,8 @@
   }
   function tp(c, n, nm) {
     if (!n) return c;
+    const sus = c.match(/^([A-G][#b]?)(m?7?\/4-3)$/);
+    if (sus) return tp(sus[1], n, nm) + sus[2];
     const m = c.match(CRE); if (!m) return c;
     let out = nm[(IDX[m[1] + m[2]] + n + 120) % 12] + m[3];
     if (m[4]) out += '/' + nm[(IDX[m[4] + m[5]] + n + 120) % 12];
@@ -68,6 +70,17 @@
   /* Other ways chord books write the same quality. */
   const ALIAS = { min: 'm', M7: 'maj7', maj: 'maj7', '2': 'sus2', '4': 'sus4', sus: 'sus4', '+': 'aug', '°': 'dim', '°7': 'dim7', 'ø': 'm7b5', 'ø7': 'm7b5', 'm7(b5)': 'm7b5', '(9)': 'add9', '7(9)': '9', 'mmaj7': 'm' };
   const TUNING = [40, 45, 50, 55, 59, 64];
+  /* Israeli songbook habits: '+7' and '7+' mean maj7, '+9'/'+11' mean add, 'm2' means minor add2. */
+  const quality = q => {
+    if (ALIAS[q] != null) return ALIAS[q];
+    if (/^(\+7|7\+)$/.test(q)) return 'maj7';
+    if (/^m(\+7|7\+)$/.test(q)) return 'm';
+    let m = q.match(/^(m?)\+(9|11|2)$/); if (m) return m[1] + 'add' + (m[2] === '2' ? '9' : m[2]);
+    m = q.match(/^m(2)$/); if (m) return 'madd9';
+    return q;
+  };
+  /* '7/4-3' style suspensions are written as one chord; read them as 7sus4. */
+  const susFix = n => String(n).replace(/^([A-G][#b]?m?)(7?)\/4-3$/, (_, a, b) => a.replace(/m$/, '') + b + 'sus4');
 
   function upperShape(r, q) {
     const key = SH[r] + q, alt = FL[r] + q;
@@ -84,10 +97,9 @@
   /* A fingering for a chord name, or null. Slash chords get the upper chord with the
      bass note on the 6th, 5th or 4th string when it sits within reach. */
   function shape(name) {
-    const m = String(name).match(CRE); if (!m) return null;
+    const m = susFix(name).match(CRE); if (!m) return null;
     const r = IDX[m[1] + m[2]];
-    let q = m[3];
-    if (ALIAS[q] != null) q = ALIAS[q];
+    const q = quality(m[3]);
     let sh = upperShape(r, q);
     if (!sh && q) sh = upperShape(r, q.replace(/\d+$/, '').replace(/^(maj|add|sus)$/, '')) || upperShape(r, /^m/.test(q) ? 'm' : '');
     if (!sh) return null;
@@ -395,11 +407,11 @@
   /* ---------- other instruments, number view, capo advice, song map ---------- */
   /* Chord tones as semitones above the root. */
   const IVL = { '': [0, 4, 7], m: [0, 3, 7], '7': [0, 4, 7, 10], maj7: [0, 4, 7, 11], m7: [0, 3, 7, 10], sus4: [0, 5, 7], sus2: [0, 2, 7], dim: [0, 3, 6], dim7: [0, 3, 6, 9],
-    aug: [0, 4, 8], '6': [0, 4, 7, 9], m6: [0, 3, 7, 9], '9': [0, 4, 7, 10, 2], m9: [0, 3, 7, 10, 2], add9: [0, 4, 7, 2], '5': [0, 7], m7b5: [0, 3, 6, 10], '7sus4': [0, 5, 7, 10], maj9: [0, 4, 7, 11, 2], '11': [0, 4, 7, 10, 5], '13': [0, 4, 7, 10, 9] };
+    aug: [0, 4, 8], '6': [0, 4, 7, 9], m6: [0, 3, 7, 9], '9': [0, 4, 7, 10, 2], m9: [0, 3, 7, 10, 2], add9: [0, 4, 7, 2], '5': [0, 7], m7b5: [0, 3, 6, 10], '7sus4': [0, 5, 7, 10], maj9: [0, 4, 7, 11, 2], '11': [0, 4, 7, 10, 5], '13': [0, 4, 7, 10, 9], add11: [0, 4, 7, 5], madd9: [0, 3, 7, 2] };
   function chordTones(name) {
-    const m = String(name).match(CRE); if (!m) return null;
+    const m = susFix(name).match(CRE); if (!m) return null;
     const r = IDX[m[1] + m[2]];
-    let q = m[3]; if (ALIAS[q] != null) q = ALIAS[q];
+    const q = quality(m[3]);
     let iv = IVL[q];
     if (!iv) { const base = q.replace(/\d+$/, '').replace(/^(maj|add|sus)$/, ''); iv = IVL[base] || IVL[/^m(?!aj)/.test(q) ? 'm' : '']; }
     const bass = m[4] ? IDX[m[4] + m[5]] : r;

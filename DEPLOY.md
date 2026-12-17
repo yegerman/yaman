@@ -1,14 +1,25 @@
 # Hosting the jam room privately
 
 The band charts in `charts.js` hold full song lyrics, so the repository and the site
-should not be public. This moves the site from GitHub Pages to Cloudflare Pages
-behind one shared band password. Both stay free at the band's scale.
+should not be public. The site runs at **https://theyaman.studio** as a Hostinger
+Node.js app (`server.js`) behind one shared band password.
 
-Why not GitHub Pages: on a free GitHub plan, Pages only serves public repositories.
-Cloudflare Pages can deploy from a private repository and run the small password
-check in `functions/_middleware.js`.
+## Hostinger (current)
 
-## 1. Set up Cloudflare (about 10 minutes)
+- Source: `meirivkin/yaman`, branch `main`. Every push to `main` deploys on its own
+  (Hostinger Git auto-deploy, Node 22, entry file `server.js`, no build step).
+- Password: hPanel → Websites → theyaman.studio → Node.js → Environment variables →
+  `SITE_PASSWORD`. Without it the server answers 503 and shows nothing (fails closed).
+  `ALLOW_OPEN=1` turns the gate off; don't set it in production.
+- Shared data (band edits, requests, next jam, log): `DATA_DIR`, default
+  `~/jamroom-data/band.json`, outside the deployed folder so deploys keep it.
+- Changing the password signs everyone out; they log in again once.
+
+The Cloudflare setup below still works if the site ever moves there.
+
+## Cloudflare (alternative)
+
+### 1. Set up Cloudflare (about 10 minutes)
 
 Newer Cloudflare accounts create a **Worker** from Git (this repo has `wrangler.jsonc`
 and `worker.js` for that). Older ones create a **Pages** project (it uses
