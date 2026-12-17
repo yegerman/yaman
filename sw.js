@@ -2,7 +2,7 @@
    from the cache, then refreshed in the background (stale-while-revalidate).
    Change VERSION to drop old caches after a release. Nothing from other sites is cached. */
 'use strict';
-const VERSION = 'jam-2026.12.17g';
+const VERSION = 'jam-2026.12.17j';
 const CORE = ['./', 'index.html', 'styles.css', 'chords.js', 'i18n.js', 'songs.js', 'sources.js', 'jams.js', 'recordings.js', 'charts.js', 'app.js',
   'vendor/qrcode.js', 'manifest.webmanifest', 'assets/icon.svg', 'assets/icon-192.png', 'assets/rehearsal.webp'];
 

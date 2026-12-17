@@ -129,3 +129,12 @@ test('Israeli songbook notation reads as the chord it means', () => {
   assert.match(C.tp('F#7/4-3', 2, C.names('F#', 0)), /^(G#|Ab)7\/4-3$/);
   for (const n of ['F+7', 'Bb+11/D', 'Dm2', 'F#7/4-3']) for (const i of ['guitar', 'uke', 'piano']) assert.ok(C.boxFor(n, i), n + ' ' + i);
 });
+
+test('a 7/4-3 suspension does not break key detection, numerals or capo advice', () => {
+  const C = require('../chords.js');
+  const t = '[E]la la [F#7/4-3]la [A]la [B7]la';
+  assert.equal(C.detectKey(t), 'E');
+  assert.doesNotThrow(() => C.capoAdvice(C.chartChords(t)));
+  assert.ok(C.toNumeral('F#7/4-3', 'E'));
+  assert.ok(C.render(t, 2, C.names('E', 2), new Set()).includes('7/4-3'));
+});

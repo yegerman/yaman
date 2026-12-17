@@ -37,7 +37,7 @@
   function detectKey(text) {
     const chords = [...String(text || '').matchAll(/\[([^\]]+)\]/g)].map(x => x[1].trim()).filter(isChord);
     if (!chords.length) return '';
-    const parsed = chords.map(c => { const m = c.match(CRE); return { r: IDX[m[1] + m[2]], minor: /^m(?!aj)/.test(m[3]) }; });
+    const parsed = chords.map(c => { const m = susFix(c).match(CRE); return { r: IDX[m[1] + m[2]], minor: /^m(?!aj)/.test(m[3]) }; });
     let best = null;
     for (let tonic = 0; tonic < 12; tonic++) {
       let score = 0;
@@ -475,7 +475,7 @@
   /* Roman numerals relative to the key: "Am" in C is vi, "G/B" is V/vii. */
   const ROMAN = ['I', 'bII', 'II', 'bIII', 'III', 'IV', '#IV', 'V', 'bVI', 'VI', 'bVII', 'VII'];
   function toNumeral(chord, key) {
-    const m = String(chord).match(CRE), k = String(key || '').match(/^([A-G][#b]?)(m?)/);
+    const m = susFix(chord).match(CRE), k = String(key || '').match(/^([A-G][#b]?)(m?)/);
     if (!m || !k) return chord;
     const t = IDX[k[1]], deg = (IDX[m[1] + m[2]] - t + 12) % 12, minor = /^m(?!aj)/.test(m[3]) || /^(dim|°|ø)/.test(m[3]);
     const RM = k[2] ? ['I', 'bII', 'II', 'III', '#III', 'IV', '#IV', 'V', 'VI', '#VI', 'VII', '#VII'] : ROMAN;
@@ -491,7 +491,7 @@
   function capoAdvice(chords) {
     const list = [...new Set(chords.filter(isChord))];
     if (!list.length) return null;
-    const easy = c => { const m = c.match(CRE); let q = m[3]; if (ALIAS[q] != null) q = ALIAS[q]; return !m[4] && (OPEN[SH[IDX[m[1] + m[2]]] + q] || OPEN[FL[IDX[m[1] + m[2]]] + q]); };
+    const easy = c => { const m = susFix(c).match(CRE); if (!m) return false; let q = m[3]; if (ALIAS[q] != null) q = ALIAS[q]; return !m[4] && (OPEN[SH[IDX[m[1] + m[2]]] + q] || OPEN[FL[IDX[m[1] + m[2]]] + q]); };
     let best = null;
     for (let capo = 0; capo <= 7; capo++) {
       const shapes = list.map(c => tp(c, -capo, SH)), score = shapes.filter(easy).length;

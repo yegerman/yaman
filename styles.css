@@ -363,3 +363,79 @@ body.readable .txt,body.readable .side {font-family:Verdana,Tahoma,"Arial Hebrew
 @media (prefers-reduced-motion:reduce){.spin {animation-duration:3s}}
 .alList {max-height:22vh; overflow:auto; margin:6px 0 10px; padding-inline-start:18px; columns:2 220px}
 .alPrev {height:34vh}
+
+/* ---------- film mode ---------- */
+body.filming {overflow:hidden}
+#film {position:fixed; inset:0; z-index:200; color:#f4efe6; background:#0d0b10; overflow:hidden;
+  font-family:Arial,"Arial Hebrew",sans-serif; display:grid; grid-template-rows:auto 1fr auto auto; user-select:none; -webkit-user-select:none}
+#film .fbg {position:absolute; inset:-20%; z-index:0; pointer-events:none;
+  background:radial-gradient(40% 55% at 25% 40%, rgba(176,52,34,.38), transparent 70%),
+             radial-gradient(35% 50% at 75% 60%, rgba(214,148,52,.22), transparent 70%),
+             radial-gradient(60% 70% at 50% 110%, rgba(70,40,120,.35), transparent 70%);
+  animation:fdrift 26s ease-in-out infinite alternate; filter:blur(8px)}
+@keyframes fdrift {from {transform:translate3d(-4%,-2%,0) rotate(-2deg) scale(1)} to {transform:translate3d(4%,3%,0) rotate(2deg) scale(1.08)}}
+#film > * {position:relative; z-index:1}
+#film .fhead {display:flex; gap:14px; align-items:baseline; padding:18px 28px 0; flex-wrap:wrap}
+#film .ftitle {font-weight:800; font-size:clamp(20px,3vh,34px); letter-spacing:.01em}
+#film .fartist {opacity:.6; font-size:clamp(14px,2vh,22px)}
+#film .fpart {margin-inline-start:auto; padding:4px 14px; border-radius:99px; background:rgba(255,255,255,.1); font-weight:700;
+  font-size:clamp(14px,2.2vh,24px); transition:opacity .4s}
+#film .fpart:empty {opacity:0}
+#film .fstage {position:relative; overflow:hidden; touch-action:none; cursor:grab;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent); mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent)}
+#film .ftrack {position:absolute; top:50%; display:flex; align-items:flex-end; white-space:nowrap; will-change:transform;
+  font-size:clamp(30px,8.5vh,110px); line-height:1.15; margin-top:-.9em}
+#film.rtl .ftrack {right:30%}
+#film.ltr .ftrack {left:30%}
+#film .fhead-line {position:absolute; top:12%; bottom:12%; width:3px; border-radius:3px; pointer-events:none;
+  background:linear-gradient(#ffd27a,#ff6a3d); box-shadow:0 0 18px 4px rgba(255,140,60,.55); animation:fpulse var(--fbeat,.6s) ease-out infinite}
+#film.rtl .fhead-line {right:30%}
+#film.ltr .fhead-line {left:30%}
+@keyframes fpulse {0% {opacity:1; box-shadow:0 0 26px 8px rgba(255,160,70,.8)} 100% {opacity:.55; box-shadow:0 0 10px 2px rgba(255,140,60,.3)}}
+#film .fline, #film .fbars {display:inline-flex; align-items:flex-end}
+#film .cp {display:inline-flex; flex-direction:column}
+#film .cp > span {white-space:pre; padding-bottom:.08em}
+#film .cp > .ch, #film .fpill {font:800 .5em/1.3 ui-monospace,monospace; color:#ffb35c; align-self:flex-start; padding:.05em .3em; margin-bottom:.1em;
+  border-radius:.35em; transition:transform .3s cubic-bezier(.2,1.4,.4,1), background .3s, color .3s, box-shadow .3s; transform-origin:50% 100%}
+#film .cp > .ch:empty {padding:0}
+#film .fpill {margin:0 .25em; font-size:.6em; background:rgba(255,179,92,.12); border:1px solid rgba(255,179,92,.35)}
+#film .ch.fnow {opacity:1; background:#ffb35c; color:#1a1013; transform:scale(1.35); box-shadow:0 0 24px rgba(255,179,92,.7)}
+#film [data-f="past"] {opacity:.28}
+#film .fw {display:inline-block; transition:opacity .45s, transform .3s cubic-bezier(.2,1.4,.4,1), color .3s, text-shadow .3s}
+#film .fw[data-f="now"] {color:#fff; transform:translateY(-.08em) scale(1.06); text-shadow:0 0 26px rgba(255,210,140,.7)}
+#film .fsec {display:inline-block; align-self:center; margin:0 .6em; padding:.15em .6em; font-size:.32em; font-weight:800; letter-spacing:.06em;
+  border-radius:99px; color:#1a1013; background:linear-gradient(135deg,#ffd27a,#ff7a4a); box-shadow:0 6px 24px rgba(255,120,60,.35)}
+#film .fsep {display:inline-block; width:1.1em; height:.18em; margin:0 .35em .55em; border-radius:9px; background:rgba(255,255,255,.18)}
+#film .fgap {display:inline-block; width:1.4em}
+#film .fend {display:inline-block; width:60vw}
+#film .fnext {position:absolute; top:clamp(70px,13vh,140px); inset-inline-end:28px; display:flex; flex-direction:column; align-items:center; gap:2px; z-index:2}
+#film .fnext span {font-size:clamp(12px,1.6vh,18px); opacity:.6; text-transform:uppercase; letter-spacing:.12em}
+#film .fnext b {font:800 clamp(28px,6vh,72px)/1 ui-monospace,monospace; color:#ffb35c; min-width:2ch; text-align:center; text-shadow:0 0 30px rgba(255,160,70,.5)}
+#film .fnext b:empty::before {content:'·'; opacity:.3}
+#film .fcount {position:absolute; inset:0; display:grid; place-items:center; pointer-events:none; z-index:3; font:900 clamp(80px,30vh,360px)/1 Arial,sans-serif; color:#fff}
+#film .fcount.go {animation:fcount var(--fbeat,.75s) ease-out both}
+@keyframes fcount {from {transform:scale(1.6); opacity:0} 30% {opacity:1} to {transform:scale(.7); opacity:0}}
+#film .fbar {height:4px; margin:0 28px; background:rgba(255,255,255,.1); border-radius:4px; overflow:hidden}
+#film .fbar i {display:block; height:100%; width:0; background:linear-gradient(90deg,#ff7a4a,#ffd27a); border-radius:4px}
+#film.rtl .fbar {direction:rtl}
+#film .fctl {display:flex; justify-content:center; align-items:center; gap:10px; padding:14px 20px 22px}
+#film .fctl button {min-width:52px; height:52px; border-radius:99px; border:1px solid rgba(255,255,255,.2); background:rgba(255,255,255,.08);
+  color:inherit; font-size:22px; cursor:pointer; transition:background .2s, transform .15s}
+#film .fctl button:hover {background:rgba(255,255,255,.18)}
+#film .fctl button:active {transform:scale(.94)}
+#film .fctl .fplay {min-width:72px; height:72px; font-size:28px; background:linear-gradient(135deg,#ff7a4a,#c3341f); border:0; box-shadow:0 8px 30px rgba(220,80,40,.45)}
+#film .fspd {min-width:8ch; text-align:center; font:600 14px/1 ui-monospace,monospace; opacity:.6}
+@media (prefers-reduced-motion:reduce){
+  #film .fbg, #film .fhead-line {animation:none}
+  #film .fw, #film .ch {transition:none}
+}
+@media (max-width:520px){
+  #film .fctl {gap:6px; padding:10px 8px 16px}
+  #film .fctl button {min-width:44px; height:44px; font-size:18px}
+  #film .fctl .fplay {min-width:58px; height:58px; font-size:22px}
+  #film .fspd {display:none}
+  #film .fhead {padding:14px 16px 0}
+  #film .fbar {margin:0 16px}
+  #film .fnext {inset-inline-end:16px}
+}
+@media print {#film {display:none}}

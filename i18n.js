@@ -326,6 +326,11 @@
     'חלק מהמילים לא זוהו. כדאי לעבור על התוצאה לפני שמחילים.': ['Some words weren\'t recognised. Check the result before applying it.', 'Часть слов не распознана. Проверьте результат перед применением.'],
     'האקורדים הוזזו. אפשר לבטל ב״ביטול פעולה״.': ['Chords moved. Use Undo to take it back.', 'Аккорды сдвинуты. Отменить можно кнопкой «Отменить действие».'],
     'להחיל': ['Apply', 'Применить'],
+    'סרט': ['Film', 'Фильм'],
+    'הבא': ['Next', 'Далее'],
+    'להתחלה': ['To the start', 'В начало'],
+    'לאט יותר': ['Slower', 'Медленнее'],
+    'מהר יותר': ['Faster', 'Быстрее'],
     'גע במקום הנכון, גם בשורה אחרת': ['Tap the right spot, on any line', 'Коснитесь нужного места, в любой строке'],
     'למחוק את כל דפי המקור מהדפדפן הזה? אי אפשר לבטל, אבל אפשר לייבא את החבילה שוב.': ['Delete all source pages from this browser? This can\'t be undone, but you can import the package again.', 'Удалить все страницы-источники из этого браузера? Отменить нельзя, но пакет можно импортировать снова.'],
   };
@@ -394,7 +399,7 @@
     [/^בדפדפן הזה שמורים דפי מקור ל־(\d+) שירים\.$/, 'This browser has source pages for $1 songs.', 'В этом браузере есть страницы-источники для $1 песен.'],
   ];
   /* Parts of the page that hold the band's own words, never translated. */
-  const KEEP = '.txt, .ttl, .open bdi, .open > span, .recrow a, .trk, .srchead b, .srcpick select, .lyBox, .nav b, #setInfo, .diag svg, textarea, select#langSel, script, style, .songnote, .yr, .jnum, .chartkind ~ span b';
+  const KEEP = '.txt, #film .ftrack, #film .ftitle, #film .fartist, #film .fpart, #film .fnext b, .alList, .ttl, .open bdi, .open > span, .recrow a, .trk, .srchead b, .srcpick select, .lyBox, .nav b, #setInfo, .diag svg, textarea, select#langSel, script, style, .songnote, .yr, .jnum, .chartkind ~ span b';
 
   const Store = { get() { try { return localStorage.getItem('jb-lang'); } catch { return null; } }, set(v) { try { localStorage.setItem('jb-lang', v); } catch { /* optional */ } } };
   let lang = Store.get();

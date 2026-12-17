@@ -382,6 +382,7 @@ function drawSheet(keepScroll){
       <button id="scr" class="btn scrollbtn" aria-pressed="${st.scrolling}">${st.scrolling?'עצירה':'גלילה'}</button>
       <div class="grp spdgrp"><button id="spD" ${durMap[s.id]?'disabled':''}>${ico('−','גלילה איטית יותר')}</button><span class="v" id="spV">${speedLabel(s.id)}</span><button id="spU" ${durMap[s.id]?'disabled':''}>${ico('+','גלילה מהירה יותר')}</button></div>
       ${compact ? '' : fsGrp}
+      <button id="filmT" class="btn">סרט</button>
       <button id="stageT" class="btn ${st.stage?'on':''}" aria-pressed="${st.stage}">${st.stage?'יציאה ממסך מלא':'מסך מלא'}</button>
       ${compact ? '' : fixBtn + editBtn}
       <details class="settings" ${showSettings?'open':''}><summary>${compact?'עוד':'תצוגה'}</summary><div class="settingsbox">
@@ -1192,6 +1193,7 @@ document.addEventListener('click', e=>{
 
     jamT(){ toggleJam(s); }, edit: openEditor,
     stageT(){ setStage(!st.stage); },
+    filmT(){ openFilm(); },
     prevS(){ stepSong(-1); }, nextS(){ stepSong(1); },
     importBook(){ $('#book').showModal(); },
     srcOpen(){ $('#srcResult').textContent = srcIds.size ? `בדפדפן הזה שמורים דפי מקור ל־${srcIds.size} שירים.` : ''; $('#srcClear').hidden = !srcIds.size; $('#srcDlg').showModal(); },
@@ -1353,6 +1355,139 @@ $('#alForm').addEventListener('submit', e=>{
   if(fixText(L=>{ L.splice(0, L.length, ...t.split('\n')); })){ $('#alDlg').close(); st.fix = true; fixSel = null; drawSheet(true); toast(T('האקורדים הוזזו. אפשר לבטל ב״ביטול פעולה״.')); }
 });
 $('#alDlg').addEventListener('close', alignStop);
+/* ---------- film: the song runs across the screen ----------
+   Hebrew songs enter from the left and travel right, songs in English enter from the right
+   and travel left, so the next words always arrive from where the eye reads next. */
+const film = {on:false, o:0, v:0, play:false, last:0, items:[], chords:[], len:0, rtl:true, raf:0, beat:0, id:null};
+let filmSpd = LS.get('film', {});
+function filmTrack(c, n, nm){
+  const used = new Set(), out = [];
+  const lines = String(c.t).replace(/\r/g,'').split('\n');
+  for(const line of lines){
+    if(!line.trim()){ if(out.length && out[out.length-1] !== '<i class="fgap"></i>') out.push('<i class="fgap"></i>'); continue; }
+    const sec = C.section(line);
+    if(sec !== null){ if(sec) out.push(`<span class="fsec">${esc(sec)}</span>`); continue; }
+    if(/\[[^\]]+\]/.test(line)){
+      const h = C.render(line, n, nm, used).replace(/^<div class="ly">/, '').replace(/<\/div>$/, '');
+      out.push(`<span class="fline">${h}</span><i class="fsep"></i>`); continue;
+    }
+    if(C.chordLine(line)){
+      const pills = line.split(/[\s|()]+/).filter(t=>t && C.isChord(t)).map(t=>`<b class="ch fpill">${esc(tp(t, n, nm))}</b>`).join('');
+      if(pills) out.push(`<span class="fbars">${pills}</span><i class="fsep"></i>`); continue;
+    }
+    out.push(`<span class="fline"><span class="cp"><b class="ch"></b><span>${esc(line.trim())}</span></span></span><i class="fsep"></i>`);
+  }
+  return out.join('');
+}
+function openFilm(){
+  const s = byId(st.cur), c = chartOf(st.cur); if(!s || !c || !c.t) return;
+  stopScroll();
+  const n0 = trMap[s.id]||0, uc = capoMap[s.id]||0, n = n0 - uc, nm = names(keyOf(c), n);
+  film.rtl = s.lang !== 'en'; film.id = s.id; film.o = 0; film.play = false;
+  let el = $('#film');
+  if(!el){ el = document.createElement('div'); el.id = 'film'; document.body.append(el); }
+  el.className = film.rtl ? 'rtl' : 'ltr'; el.dir = film.rtl ? 'rtl' : 'ltr'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', T('סרט'));
+  el.innerHTML = `<div class="fbg" aria-hidden="true"></div>
+    <header class="fhead"><span class="ftitle" dir="auto">${esc(s.title)}</span><span class="fartist" dir="auto">${esc(s.artist||'')}</span><span class="fpart" id="fPart"></span></header>
+    <div class="fstage" id="fStage"><div class="ftrack" id="fTrack" dir="${film.rtl?'rtl':'ltr'}">${filmTrack(c, n, nm)}<i class="fend"></i></div><div class="fhead-line" aria-hidden="true"></div></div>
+    <div class="fnext" aria-live="off"><span>${T('הבא')}</span><b id="fNext" dir="ltr"></b></div>
+    <div class="fcount" id="fCount" aria-hidden="true"></div>
+    <div class="fbar"><i id="fProg"></i></div>
+    <nav class="fctl">
+      <button id="fBack" title="${T('להתחלה')}">⟲</button>
+      <button id="fSlow" title="${T('לאט יותר')}">−</button>
+      <button id="fPlay" class="fplay">▶</button>
+      <button id="fFast" title="${T('מהר יותר')}">+</button>
+      <span id="fSpd" class="fspd" dir="ltr"></span>
+      <button id="fClose" title="${T('סגירה')}">✕</button>
+    </nav>`;
+  film.on = true; document.body.classList.add('filming');
+  try { if(!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(()=>{}); } catch { /* optional */ }
+  keepAwake(true);
+  requestAnimationFrame(()=>{ filmMeasure(); filmDraw(); });
+  el.querySelector('.fctl').addEventListener('click', e=>{
+    const b = e.target.closest('button'); if(!b) return;
+    ({fBack(){ film.o = 0; filmDraw(); }, fSlow(){ filmSpeed(1/1.12); }, fFast(){ filmSpeed(1.12); }, fPlay(){ filmToggle(); }, fClose: closeFilm})[b.id]?.();
+  });
+  /* drag to wind the film back and forth */
+  const stage = $('#fStage'); let drag = null;
+  stage.addEventListener('pointerdown', e=>{ drag = {x:e.clientX, o:film.o, was:film.play}; film.play = false; stage.setPointerCapture(e.pointerId); });
+  stage.addEventListener('pointermove', e=>{ if(!drag) return; const dx = e.clientX - drag.x; film.o = Math.max(0, Math.min(film.len, drag.o + (film.rtl ? dx : -dx))); filmDraw(); });
+  const up = ()=>{ if(!drag) return; const moved = Math.abs(film.o - drag.o) > 4; if(!moved) filmToggle(); else if(drag.was) filmToggle(true); drag = null; };
+  stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+}
+function filmMeasure(){
+  const tr = $('#fTrack'), W = tr.scrollWidth, base = tr.getBoundingClientRect();
+  const pos = el => { const r = el.getBoundingClientRect(); return film.rtl ? {a: base.right - r.right, b: base.right - r.left} : {a: r.left - base.left, b: r.right - base.left}; };
+  if(!tr.dataset.words){ tr.dataset.words = 1;
+    tr.querySelectorAll('.cp > span').forEach(sp=>{ sp.innerHTML = sp.textContent.split(/(\s+)/).map(w=>w.trim() ? `<span class="fw">${esc(w)}</span>` : esc(w)).join(''); }); }
+  film.items = [...tr.querySelectorAll('.fw, .fpill, .fsec')].map(el=>({el, ...pos(el), sec: el.classList.contains('fsec') ? el.textContent : null}));
+  film.chords = [...tr.querySelectorAll('.ch')].filter(b=>b.textContent.trim()).map(el=>({el, ...pos(el), name: el.textContent}));
+  film.len = Math.max(1, W - $('#fStage').clientWidth * 0.3);
+  const dur = durMap[film.id], bpm = bpmOf(film.id);
+  film.v = filmSpd[film.id] || (dur ? film.len / dur : Math.max(60, Math.min(260, (bpm || 96) * 1.35)));
+  film.beat = bpm ? 60 / bpm : 0;
+  document.documentElement.style.setProperty('--fbeat', (film.beat || 0.6) + 's');
+}
+function filmSpeed(f){ film.v = Math.max(20, Math.min(900, film.v * f)); filmSpd[film.id] = Math.round(film.v); LS.set('film', filmSpd); filmDraw(); }
+function filmToggle(force){
+  const go = force != null ? force : !film.play;
+  if(go && !film.play && film.o === 0 && !film.counted){ return filmCount(); }
+  film.play = go; film.last = performance.now(); $('#fPlay').textContent = go ? '❚❚' : '▶';
+  if(go){ cancelAnimationFrame(film.raf); film.raf = requestAnimationFrame(filmTick); }
+}
+/* a count-in before the first line: on the beat when the song has a tempo */
+function filmCount(){
+  const el = $('#fCount'), step = (film.beat || 0.75) * 1000; let k = 4;
+  film.counted = true;
+  const tick = ()=>{ if(!film.on) return; if(k === 0){ el.textContent = ''; el.classList.remove('go'); return filmToggle(true); }
+    el.textContent = k; el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); k--; setTimeout(tick, step); };
+  tick();
+}
+function filmTick(now){
+  if(!film.on || !film.play) return;
+  const dt = Math.min(0.1, (now - film.last) / 1000); film.last = now;
+  film.o = Math.min(film.len, film.o + film.v * dt);
+  filmDraw();
+  if(film.o >= film.len){ film.play = false; $('#fPlay').textContent = '▶'; film.counted = false; return; }
+  film.raf = requestAnimationFrame(filmTick);
+}
+function filmDraw(){
+  const tr = $('#fTrack'); if(!tr) return;
+  tr.style.transform = `translate3d(${film.rtl ? film.o : -film.o}px,0,0)`;
+  let part = '', next = '';
+  for(const it of film.items){
+    const st2 = it.b < film.o ? 'past' : it.a <= film.o ? 'now' : '';
+    if(it.el.dataset.f !== st2){ it.el.dataset.f = st2; }
+    if(it.sec && it.a <= film.o) part = it.sec;
+  }
+  let cur = -1; film.chords.forEach((c, i)=>{ if(c.a <= film.o + 6) cur = i; });
+  film.chords.forEach((c, i)=>{ c.el.classList.toggle('fnow', i === cur); if(!next && c.a > film.o + 6) next = c.name; });
+  $('#fPart').textContent = part; $('#fNext').textContent = next;
+  $('#fProg').style.width = (100 * film.o / film.len).toFixed(2) + '%';
+  $('#fSpd').textContent = Math.round(film.v) + ' px/s';
+}
+function closeFilm(){
+  film.on = false; film.play = false; film.counted = false; cancelAnimationFrame(film.raf);
+  document.body.classList.remove('filming'); $('#film')?.remove();
+  if(document.fullscreenElement && !st.stage) document.exitFullscreen().catch(()=>{});
+}
+/* keys and pedals while the film runs */
+document.addEventListener('keydown', e=>{
+  if(!film.on) return;
+  const step = $('#fStage').clientWidth * 0.25, fwd = film.rtl ? 'ArrowLeft' : 'ArrowRight', bk = film.rtl ? 'ArrowRight' : 'ArrowLeft';
+  const k = e.key; let used = true;
+  if(k === 'Escape') closeFilm();
+  else if(k === ' ' || k === 'Enter') filmToggle();
+  else if(k === 'PageDown' || k === fwd){ film.o = Math.min(film.len, film.o + step); filmDraw(); }
+  else if(k === 'PageUp' || k === bk){ film.o = Math.max(0, film.o - step); filmDraw(); }
+  else if(k === '+' || k === '=') filmSpeed(1.12);
+  else if(k === '-' || k === '_') filmSpeed(1/1.12);
+  else if(k === 'Home'){ film.o = 0; filmDraw(); }
+  else used = false;
+  if(used){ e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+window.addEventListener('resize', ()=>{ if(film.on){ const f = film.o / film.len; filmMeasure(); film.o = f * film.len; filmDraw(); } });
 /* Keys and page-turner pedals drive the song wherever the focus was left by a tap.
    A button reached with the keyboard (focus-visible) still takes Space and Enter itself. */
 document.addEventListener('keydown', e=>{
