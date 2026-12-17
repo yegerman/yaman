@@ -175,7 +175,7 @@ test('scrolling advances through source pages and stops after the final page', a
     drawSource(){rendered++;}, requestAnimationFrame(){return 1;},
     cancelAnimationFrame(){stopped++;}, clearTimeout(){}, performance:{now:()=>0}
   };
-  appSection('let raf=0', '/* ---------- jam queue', sandbox);
+  appSection('let raf=0', '/* ---------- live:', sandbox);
   await sandbox.advanceScroll();
   assert.equal(sandbox.st.page,1);
   assert.equal(rendered,1);

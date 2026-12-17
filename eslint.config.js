@@ -3,7 +3,7 @@
 const browser = { window: 'readonly', document: 'readonly', navigator: 'readonly', location: 'readonly', history: 'readonly', localStorage: 'readonly',
   matchMedia: 'readonly', requestAnimationFrame: 'readonly', cancelAnimationFrame: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly',
   performance: 'readonly', URL: 'readonly', Blob: 'readonly', Intl: 'readonly', crypto: 'readonly', atob: 'readonly', confirm: 'readonly',
-  globalThis: 'readonly', self: 'readonly', caches: 'readonly', fetch: 'readonly', Request: 'readonly', AudioContext: 'readonly', MutationObserver: 'readonly' };
+  globalThis: 'readonly', self: 'readonly', caches: 'readonly', fetch: 'readonly', Request: 'readonly', AudioContext: 'readonly', MutationObserver: 'readonly', EventSource: 'readonly', setInterval: 'readonly', clearInterval: 'readonly' };
 const node = { URLSearchParams: 'readonly', require: 'readonly', module: 'writable', __dirname: 'readonly', process: 'readonly', console: 'readonly', Buffer: 'readonly' };
 module.exports = [
   { ignores: ['charts.js', 'recordings.js', 'vendor/**'] },

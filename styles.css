@@ -280,3 +280,14 @@ dialog.wide {width:min(1100px,96vw)}
 /* longer labels in English and Russian */
 .settingsbox {width:270px; grid-template-columns:minmax(0,1fr) auto}
 .settingsbox label {overflow-wrap:anywhere}
+
+/* live: leading or following the evening */
+.tb.live {display:inline-flex; align-items:center; gap:8px}
+.tb.live .dot {width:9px; height:9px; border-radius:50%; background:#8a7a68}
+.tb.live.on .dot {background:#e5533d; box-shadow:0 0 0 3px #e5533d44}
+.tb.live[data-mode=follow].on .dot {background:#5fb37a; box-shadow:0 0 0 3px #5fb37a44}
+@media (prefers-reduced-motion:no-preference){.tb.live.on .dot {animation:livepulse 1.6s infinite}}
+@keyframes livepulse {50% {opacity:.35}}
+.liveOpts {border:1px solid var(--line); border-radius:8px; padding:10px 14px; display:grid; gap:8px; margin:0}
+.liveOpts legend {padding:0 4px; font-weight:700}
+@media(max-width:600px){.tb.live #liveLbl {max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}}

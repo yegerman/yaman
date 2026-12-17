@@ -55,9 +55,51 @@ function serveFile(req, res, pathname) {
 }
 function notFound(res) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Not found'); }
 
+/* ---------- live: the leader's current song, pushed to everyone who follows ---------- */
+const live = { song: null, set: [], leader: null, at: 0 };
+const listeners = new Set();
+const SONG_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const liveJson = () => JSON.stringify({ ...live, listeners: listeners.size });
+function broadcast() { const msg = `data: ${liveJson()}\n\n`; for (const c of listeners) c.write(msg); }
+setInterval(() => { for (const c of listeners) c.write(': ping\n\n'); }, 20000).unref();
+const lastPost = new Map();
+function handleLive(req, res, url) {
+  if (url.pathname === '/live/state' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(liveJson());
+  }
+  if (url.pathname === '/live/events' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
+    res.write('retry: 3000\n\n');
+    listeners.add(res); broadcast();
+    req.on('close', () => { listeners.delete(res); broadcast(); });
+    return;
+  }
+  if (url.pathname === '/live/state' && req.method === 'POST') {
+    const ip = req.socket.remoteAddress || '', now = Date.now();
+    if (now - (lastPost.get(ip) || 0) < 150) { res.writeHead(429); return res.end(); }
+    lastPost.set(ip, now);
+    let body = '';
+    req.on('data', d => { body += d; if (body.length > 8192) req.destroy(); });
+    req.on('end', () => {
+      let v; try { v = JSON.parse(body); } catch { res.writeHead(400); return res.end(); }
+      const leader = v && v.leader && typeof v.leader.id === 'string' && SONG_ID.test(v.leader.id) ? { id: v.leader.id, name: String(v.leader.name || '').slice(0, 30) } : null;
+      if (!leader || (v.song != null && !SONG_ID.test(String(v.song)))) { res.writeHead(400); return res.end(); }
+      live.song = v.song == null ? null : String(v.song);
+      live.set = Array.isArray(v.set) ? v.set.map(String).filter(x => SONG_ID.test(x)).slice(0, 200) : [];
+      live.leader = leader; live.at = now;
+      broadcast();
+      res.writeHead(204); res.end();
+    });
+    return;
+  }
+  res.writeHead(404); res.end();
+}
+const route = (req, res, url) => (url.pathname.startsWith('/live/') ? handleLive(req, res, url) : serveFile(req, res, url.pathname));
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://local');
-  if (req.method !== 'GET' && req.method !== 'HEAD' && !(req.method === 'POST' && url.pathname === '/__login')) {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && !(req.method === 'POST' && (url.pathname === '/__login' || url.pathname === '/live/state'))) {
     res.writeHead(405); return res.end();
   }
   /* No password set: stay closed rather than publish the charts. ALLOW_OPEN=1 opens it on purpose. */
@@ -66,10 +108,11 @@ const server = http.createServer((req, res) => {
     res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '60' });
     return res.end('חדר הג׳אם עוד לא מוגדר: חסרה סיסמה (SITE_PASSWORD).');
   }
-  if (!SECRET || PUBLIC.test(url.pathname)) return serveFile(req, res, url.pathname);
+  if (PUBLIC.test(url.pathname)) return serveFile(req, res, url.pathname);
+  if (!SECRET) return route(req, res, url);
   const cookies = (req.headers.cookie || '').split(/;\s*/);
-  if (cookies.some(c => c.startsWith(COOKIE + '=') && same(c.slice(COOKIE.length + 1), TOKEN))) return serveFile(req, res, url.pathname);
-  if (req.method === 'POST') {
+  if (cookies.some(c => c.startsWith(COOKIE + '=') && same(c.slice(COOKIE.length + 1), TOKEN))) return route(req, res, url);
+  if (req.method === 'POST' && url.pathname === '/__login') {
     let body = '';
     req.on('data', d => { body += d; if (body.length > 4096) req.destroy(); });
     req.on('end', () => {

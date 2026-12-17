@@ -2,7 +2,7 @@
    from the cache, then refreshed in the background (stale-while-revalidate).
    Change VERSION to drop old caches after a release. Nothing from other sites is cached. */
 'use strict';
-const VERSION = 'jam-2026.12.17c';
+const VERSION = 'jam-2026.12.17d';
 const CORE = ['./', 'index.html', 'styles.css', 'chords.js', 'i18n.js', 'songs.js', 'sources.js', 'jams.js', 'recordings.js', 'charts.js', 'app.js',
   'vendor/qrcode.js', 'manifest.webmanifest', 'assets/icon.svg', 'assets/icon-192.png', 'assets/rehearsal.webp'];
 
@@ -14,7 +14,7 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== location.origin || /\.(mp4|mp3)$/i.test(url.pathname)) return;
+  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.includes('/live/') || /\.(mp4|mp3)$/i.test(url.pathname)) return;
   e.respondWith(caches.open(VERSION).then(async cache => {
     const key = url.pathname.endsWith('/') ? req : new Request(url.origin + url.pathname);
     const hit = await cache.match(key);

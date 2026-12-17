@@ -349,7 +349,7 @@ function drawSheet(keepScroll){
     ${body && st.diag && diagrams?`<aside class="chordrack"><h2>אקורדים לשיר</h2><p>${c?.capo ? `צורות עם קאפו ${esc(c.capo)}. ` : ''}לחצו על אקורד להאזנה</p><div class="diag">${diagrams}</div></aside>`:''}
     <div class="score">${body?`<div class="txt ${two?'two':''}" dir="${s.lang==='en'?'ltr':'rtl'}" lang="${lang}">${body}</div>`:'<p class="note">אפשר להוסיף לשיר מילים ואקורדים משלכם בעריכה, או לייבא דף נגינה שיש לכם רשות להשתמש בו.</p>'}</div>
     </div>
-    <footer>${links}</footer></div>${ji>=0 ? navHtml(ji) : ''}${st.fix && body ? fixBar() : ''}`;
+    <footer>${links}</footer></div>${(()=>{ const L = setList(), li = L.indexOf(s.id); return li>=0 ? navHtml(li, L) : ''; })()}${st.fix && body ? fixBar() : ''}`;
   if(!keepScroll) el.scrollTop = 0;
   if(hasSrc && view!=='chart') drawSource();
 }
@@ -468,11 +468,11 @@ function recInit(){
   rec.jams = JR.buildJams(JR.fromIndex(window.JAM_RECORDINGS));
 }
 
-function navHtml(i){
-  const p = byId(jam[i-1]), nx = byId(jam[i+1]);
+function navHtml(i, L = jam){
+  const p = byId(L[i-1]), nx = byId(L[i+1]);
   return `<div class="nav">
     <button id="prevS" ${p?'':'disabled'}><small>הקודם</small><b>${p?esc(p.title):'—'}</b></button>
-    <button id="nextS" ${nx?'':'disabled'}><small>הבא בתור (${i+1}/${jam.length})</small><b>${nx?esc(nx.title):'סוף הג׳אם'}</b></button></div>`;
+    <button id="nextS" ${nx?'':'disabled'}><small>הבא בתור (${i+1}/${L.length})</small><b>${nx?esc(nx.title):'סוף הג׳אם'}</b></button></div>`;
 }
 
 /* ---------- navigation: every song open is a history step, so Back returns ---------- */
@@ -488,6 +488,7 @@ function openSong(id, opts={}){
   if(id !== PRACTICE.id){ const o = opens[id] || {n:0}; opens = {...opens, [id]:{n:o.n+1, at:Date.now()}}; LS.set('opens', opens); }
   drawSheet(); drawList();
   const r = document.querySelector('.row.cur'); if(r && !opts.noListScroll) r.scrollIntoView({block:'nearest'});
+  if(!opts.fromLive) liveSend();
 }
 /* Back to the library: on phones the list replaces the song. */
 function showList(){
@@ -611,13 +612,83 @@ function pedal(dir){
   el.scrollBy({top: dir * pageH * 0.85, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'});
 }
 function stepSong(dir){
-  const i = jam.indexOf(st.cur); if(i < 0) return;
-  const id = jam[i + dir]; if(id) openSong(id, {push:true});
+  const L = setList(), i = L.indexOf(st.cur); if(i < 0) return;
+  const id = L[i + dir]; if(id) openSong(id, {push:true});
 }
+
+/* ---------- live: the leader opens a song, everyone who follows gets it ---------- */
+const live = {mode: LS.get('liveMode','off'), name: LS.get('liveName',''), id: LS.get('liveId',null), state:null, es:null, poll:0, available:false};
+if(!live.id || !/^[A-Za-z0-9_-]{1,64}$/.test(live.id)){ live.id = 'd' + Math.random().toString(36).slice(2, 12); LS.set('liveId', live.id); }
+/* Followers see the leader's setlist in the next/previous bar. */
+const setList = () => (live.mode === 'follow' && live.state && live.state.set && live.state.set.length) ? live.state.set : jam;
+async function liveInit(){
+  try {
+    const r = await fetch('live/state', {cache:'no-store'});
+    if(!r.ok || !(r.headers.get('content-type') || '').includes('json')) return;
+    live.available = true; live.state = await r.json();
+    if(live.mode !== 'off') liveConnect();
+    drawLive();
+  } catch { /* live mode needs the Node server */ }
+}
+function liveConnect(){
+  liveDisconnect(); if(live.mode === 'off') return;
+  if(!window.EventSource) return livePoll();
+  let fails = 0;
+  const es = new EventSource('live/events'); live.es = es;
+  es.onmessage = e => { fails = 0; try { onLive(JSON.parse(e.data)); } catch { /* ignore a bad message */ } };
+  es.onerror = () => { if(++fails >= 3){ es.close(); live.es = null; livePoll(); } };
+}
+function livePoll(){
+  clearInterval(live.poll);
+  live.poll = setInterval(async ()=>{ try { const r = await fetch('live/state', {cache:'no-store'}); if(r.ok) onLive(await r.json()); } catch { /* offline for now */ } }, 3000);
+}
+function liveDisconnect(){ if(live.es){ live.es.close(); live.es = null; } clearInterval(live.poll); }
+function onLive(s){
+  const prev = live.state; live.state = s; drawLive();
+  if(live.mode !== 'follow' || !s || !s.song || !s.leader || s.leader.id === live.id) return;
+  if(prev && prev.song === s.song && prev.at === s.at && st.cur === s.song) { if(prev.set+'' !== s.set+'' && st.cur) drawSheet(true); return; }
+  if(s.song === st.cur){ drawSheet(true); return; }
+  const song = byId(s.song); if(!song) return;
+  const who = s.leader.name || T('המוביל');
+  if(document.querySelector('dialog[open]') || st.fix) return toast(T('המוביל עבר ל: ') + song.title, {label:T('לפתוח'), fn(){ openSong(s.song, {fromLive:true}); }});
+  openSong(s.song, {fromLive:true}); toast(`${who}: ${song.title}`);
+}
+function liveSend(){
+  if(live.mode !== 'lead' || !live.available || !st.cur || st.cur === PRACTICE.id) return;
+  fetch('live/state', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({song: st.cur, set: jam.filter(shareable).slice(0, 200), leader: {id: live.id, name: live.name.slice(0, 30)}})}).catch(()=>{});
+}
+function drawLive(){
+  const b = $('#liveBtn'); if(!b) return;
+  b.hidden = !live.available;
+  const s = live.state || {}, n = s.listeners || 0, other = s.leader && s.leader.id !== live.id && Date.now() - (s.at || 0) < 6 * 3600e3;
+  b.classList.toggle('on', live.mode !== 'off'); b.dataset.mode = live.mode;
+  $('#liveLbl').textContent = live.mode === 'lead' ? `מוביל · ${n} מחוברים` : live.mode === 'follow' ? `עוקב · ${other ? s.leader.name || 'המוביל' : 'ממתין למוביל'}` : 'שידור חי';
+  if($('#liveDlg').open){
+    $('#liveStatus').textContent = (other ? `מוביל עכשיו: ${s.leader.name || 'בלי שם'}` : 'אין מוביל כרגע') + ` · ${n} מחוברים`
+      + (live.mode === 'lead' && other ? '. מישהו אחר מוביל עכשיו: אם תמשיכו, אתם תובילו.' : '');
+  }
+}
+function openLive(){
+  for(const r of document.querySelectorAll('input[name=liveMode]')) r.checked = r.value === live.mode;
+  $('#liveName').value = live.name;
+  $('#liveDlg').showModal(); drawLive();
+}
+document.addEventListener('change', e=>{
+  if(e.target.name === 'liveMode'){
+    live.mode = e.target.value; LS.set('liveMode', live.mode);
+    if(live.mode === 'off') liveDisconnect(); else liveConnect();
+    if(live.mode === 'lead') liveSend();
+    if(live.mode === 'follow' && live.state && live.state.song && live.state.leader && live.state.leader.id !== live.id && byId(live.state.song)) openSong(live.state.song, {fromLive:true});
+    drawLive(); if(st.cur) drawSheet(true);
+  }
+});
+document.addEventListener('input', e=>{ if(e.target.id === 'liveName'){ live.name = e.target.value.trim().slice(0, 30); LS.set('liveName', live.name); } });
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'visible' && live.mode !== 'off' && live.available) liveConnect(); });
 
 /* ---------- jam queue ---------- */
 function saveJam(){
-  LS.set('jam', jam); drawList();
+  LS.set('jam', jam); drawList(); liveSend();
   if(st.cur) drawSheet(true);
 }
 function toggleJam(id){ const i=jam.indexOf(id); if(i>=0) jam.splice(i,1); else jam.push(id); saveJam(); toast(i>=0?'ירד מהג׳אם':'נוסף לג׳אם של הערב'); }
@@ -796,6 +867,7 @@ document.addEventListener('click', e=>{
   if(d.view) { stopScroll(); st.view=d.view; LS.set('view',st.view); return drawSheet(true); }
   const id = t.id, s = st.cur;
   const act = {
+    liveBtn: openLive,
     toastAct(){ const a = toastAction; $('#toast').classList.remove('show','act'); toastAction = null; if(a) a.fn(); },
     tLib(){ st.tab='lib'; drawList(); }, tJam(){ st.tab='jam'; drawList(); }, tRec(){ st.tab='rec'; drawList(); },
     jPlay(){ if(jam[0]) openSong(jam[0], {push:true}); },
@@ -913,6 +985,7 @@ document.addEventListener('keydown', e=>{
 $('#sheet').addEventListener('wheel', ()=>{ if(st.scrolling){ acc=0; } }, {passive:true});
 $('#edForm').addEventListener('submit', saveChart);
 $('#lyForm').addEventListener('submit', saveLyrics);
+$('#liveForm').addEventListener('submit', e=>{ e.preventDefault(); $('#liveDlg').close(); if(live.mode === 'lead') liveSend(); });
 $('#lyText').addEventListener('input', ()=>{ clearTimeout(lyTimer); lyTimer = setTimeout(previewLyrics, 200); });
 $('#chForm').addEventListener('submit', e=>{ e.preventDefault(); submitChord(); });
 $('#inForm').addEventListener('submit', saveInstr);
@@ -1018,6 +1091,7 @@ if(hm && byId(hm[1])) openSong(hm[1]);
 else openSong(startId, {read: !narrow.matches, noListScroll: true});
 if(hs){ history.replaceState(null, '', location.pathname + location.search); offerSet(hs[1].split(',').filter(Boolean)); }
 recInit();
+liveInit();
 refreshSources().then(()=>{
   drawList();
   if(hm && byId(hm[1]) && st.cur !== hm[1]) openSong(hm[1]);
