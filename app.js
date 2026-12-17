@@ -83,6 +83,9 @@ const hasChart = id => { const c = chartOf(id); return !!(c && c.t && c.t.trim()
 /* A chart's key: the written one, or one guessed from its chords. */
 const keyOf = c => c ? (c.k || detectKey(c.t)) : '';
 /* Visible symbol, spoken label: keeps the accessible name in step with what is shown. */
+/* Interface words in the chosen language (i18n.js); Hebrew when it is missing. */
+const T = s => (window.I18N ? window.I18N.tr(s) : s);
+const isRtl = () => document.documentElement.dir !== 'ltr';
 const ico = (sym, label) => `<span aria-hidden="true">${sym}</span><span class="vh">${label}</span>`;
 
 /* ---------- chord fixing: move, rename, add and delete chords on the sheet ---------- */
@@ -694,7 +697,7 @@ function openEditor(){
 }
 /* Closing the editor with unsaved text asks first. */
 function closeEditor(){
-  if(edValue() !== edBefore && !confirm('לסגור בלי לשמור את השינויים?')) return false;
+  if(edValue() !== edBefore && !confirm(T('לסגור בלי לשמור את השינויים?'))) return false;
   $('#ed').close(); return true;
 }
 function saveChart(e){
@@ -823,7 +826,7 @@ document.addEventListener('click', e=>{
     srcOpen(){ $('#srcResult').textContent = srcIds.size ? `בדפדפן הזה שמורים דפי מקור ל־${srcIds.size} שירים.` : ''; $('#srcClear').hidden = !srcIds.size; $('#srcDlg').showModal(); },
     srcDone(){ $('#srcDlg').close(); },
     async srcClear(){
-      if(!confirm('למחוק את כל דפי המקור מהדפדפן הזה? אי אפשר לבטל, אבל אפשר לייבא את החבילה שוב.')) return;
+      if(!confirm(T('למחוק את כל דפי המקור מהדפדפן הזה? אי אפשר לבטל, אבל אפשר לייבא את החבילה שוב.'))) return;
       stopScroll();
       try { await SP.clearAll(); await refreshSources(); } catch { $('#srcResult').textContent='המחיקה נכשלה.'; return; }
       $('#srcResult').textContent = 'דפי המקור נמחקו מהדפדפן הזה. דפי האקורדים והעריכות שלכם נשארו.'; $('#srcClear').hidden = true;
@@ -864,10 +867,11 @@ compactQ.addEventListener('change', ()=>{ if(st.cur) drawSheet(true); });
 wide.addEventListener('change', ()=>{ if(st.cur && st.two == null) drawSheet(true); });
 $('#ed').addEventListener('cancel', e=>{ e.preventDefault(); closeEditor(); });
 
-/* Tabs: arrow keys move between them (right-to-left, so ArrowLeft goes forward). */
+/* Tabs: arrow keys move between them, forward in the reading direction. */
 $('.tabs').addEventListener('keydown', e=>{
   const order = ['tLib','tJam','tRec'], i = order.indexOf(e.target.id); if(i < 0) return;
-  const d = {ArrowLeft:1, ArrowRight:-1, Home:-9, End:9}[e.key]; if(d == null) return;
+  const fwd = isRtl() ? 'ArrowLeft' : 'ArrowRight', back = isRtl() ? 'ArrowRight' : 'ArrowLeft';
+  const d = {[fwd]:1, [back]:-1, Home:-9, End:9}[e.key]; if(d == null) return;
   e.preventDefault(); e.stopPropagation();
   const j = Math.max(0, Math.min(2, Math.abs(d) === 9 ? (d > 0 ? 2 : 0) : (i + d + 3) % 3));
   $('#'+order[j]).click(); $('#'+order[j]).focus();
@@ -900,8 +904,8 @@ document.addEventListener('keydown', e=>{
     case ' ': st.scrolling ? stopScroll() : startScroll(); break;
     case 'PageDown': pedal(1); break;
     case 'PageUp': pedal(-1); break;
-    case 'ArrowLeft': stepSong(1); break;
-    case 'ArrowRight': stepSong(-1); break;
+    case 'ArrowLeft': stepSong(isRtl() ? 1 : -1); break;
+    case 'ArrowRight': stepSong(isRtl() ? -1 : 1); break;
     default: handled = false;
   }
   if(handled){ e.preventDefault(); if(ctl && !viaKeyboard) ctl.blur(); }

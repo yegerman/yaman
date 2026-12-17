@@ -31,10 +31,10 @@ function loginPage(res, next, wrong) {
 form{display:grid;gap:14px;width:min(340px,88vw)}h1{margin:0;font-size:1.7rem}p{margin:0;color:#dabb95}
 input{font:inherit;padding:12px;border-radius:8px;border:1px solid #64584c;background:#fffdf8;color:#24211e}
 button{font:inherit;font-weight:700;padding:12px;border:0;border-radius:8px;background:#ecc588;color:#312315;cursor:pointer}.e{color:#ffb4a0}</style></head>
-<body><form method="post" action="/__login"><h1>חדר הג׳אם</h1><p>הסיסמה של הלהקה. שואלים את מי שמוביל את הערב.</p>
+<body><form method="post" action="/__login"><h1>חדר הג׳אם</h1><p>הסיסמה של הלהקה. שואלים את מי שמוביל את הערב.</p><p lang="en" dir="ltr">Band password: ask whoever leads the evening.</p><p lang="ru" dir="ltr">Пароль группы: спросите ведущего вечера.</p>
 ${wrong ? '<p class="e" role="alert">הסיסמה לא נכונה. נסו שוב.</p>' : ''}
-<input type="password" name="password" autocomplete="current-password" aria-label="סיסמה" required autofocus>
-<input type="hidden" name="next" value="${esc(next)}"><button>כניסה</button></form></body></html>`);
+<input type="password" name="password" autocomplete="current-password" aria-label="סיסמה · Password · Пароль" required autofocus>
+<input type="hidden" name="next" value="${esc(next)}"><button>כניסה · Enter · Войти</button></form></body></html>`);
 }
 
 function serveFile(req, res, pathname) {

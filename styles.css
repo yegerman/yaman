@@ -271,3 +271,12 @@ dialog.wide {width:min(1100px,96vw)}
 .lyBox {height:52vh; overflow:auto; border:1px solid var(--line); border-radius:6px; padding:10px 14px; background:var(--paper); font-size:18px}
 .lyBox .txt {font-size:18px}
 @media (max-width:820px){.lyGrid {grid-template-columns:1fr}.lyGrid textarea,.lyBox {min-height:0; height:32vh}}
+
+/* interface language menu in the header */
+.langsel {min-height:40px; padding:6px 10px; border:1px solid #64584c; border-radius:7px; background:transparent; color:#fff9ee; font:600 .9rem/1 inherit}
+.langsel option {color:#24211e; background:#fffdf8}
+@media(max-width:600px){.langsel {padding:4px 6px; font-size:.8rem}}
+
+/* longer labels in English and Russian */
+.settingsbox {width:270px; grid-template-columns:minmax(0,1fr) auto}
+.settingsbox label {overflow-wrap:anywhere}
