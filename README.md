@@ -21,7 +21,38 @@ A static, Hebrew-first rehearsal songbook. From the repository root, run
   edited or imported in a browser takes priority over it there. Source pages
   (scans) are never part of this repository.
 
-Run the dependency-free import smoke test with `node --test tests/songbook.test.cjs`.
+Run every test with `node --test tests/*.cjs` (also run on each push by
+`.github/workflows/test.yml`, together with `npx eslint@9 .`).
+
+## Files
+
+- `songs.js` is the song catalog, `charts.js` the band charts, `chords.js` the chord
+  logic and chart rendering (shared with the tests and tools), `app.js` the interface.
+- `sw.js` and `manifest.webmanifest` make the site work offline and install to a
+  home screen. After changing any file, bump `VERSION` in `sw.js` and the `?v=` in
+  `index.html`.
+- Hosting is private, behind a band password: see `DEPLOY.md`.
+
+## On stage
+
+- A Bluetooth page-turner pedal (or PageDown/PageUp) scrolls a screen, moves to the
+  next song, or starts and stops scrolling; choose which under **תצוגה**. Space starts
+  and stops scrolling, and the arrow keys move through the setlist.
+- The screen stays awake while a song is open.
+- **מעבר אוטומטי לשיר הבא** moves to the next setlist song when a song's scroll ends.
+- **שיתוף** in the setlist makes a link and QR code; whoever opens it can load the
+  same setlist.
+
+## Publishing chord fixes
+
+Download the fixes from the app (**ייצוא תיקונים**), then merge them into the band
+charts for everyone:
+
+    node tools/merge-fixes.cjs chord-fixes.cho --dry-run   # see what changes
+    node tools/merge-fixes.cjs chord-fixes.cho
+
+Another device can also load the same file under **ייבוא ספר שירים**, with
+"להחליף עריכות" ticked.
 
 ## Local source pages
 
@@ -62,6 +93,9 @@ no audio is in this repository.
   route that works. For files over 100 MB, Drive asks once to **Play anyway**,
   because it cannot scan large files for viruses.
 - Files stay in Drive. If the folder stops being shared publicly, playback stops.
+- `bash tools/shrink-recordings.sh "<synced jam folder>"` (needs ffmpeg) makes a
+  smaller copy of every recording over 100 MB, so Drive plays it without the
+  warning. The index prefers those copies.
   Audio files are git-ignored.
 
 Keep reference files and converted pages local: no source PDFs or slide decks,
