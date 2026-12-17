@@ -12,3 +12,6 @@ worker.js
 wrangler.jsonc
 eslint.config.js
 *.md
+server.js
+package.json
+package-lock.json
