@@ -20,6 +20,10 @@ check in `functions/_middleware.js`.
    so it takes effect.
 5. Open the new address (for example `yaman.pages.dev`). You should see the
    sign-in page. Each device signs in once and stays signed in for a year.
+6. Custom domain: in the project, **Custom domains → Set up a custom domain**,
+   enter `yaman.likethepros.ai`, **Continue → Activate domain**. Because
+   `likethepros.ai` is in the same Cloudflare account, the DNS record is added
+   for you; the certificate is usually ready within a few minutes.
 
 To change the password, change `SITE_PASSWORD` and redeploy. Everyone signs in again.
 
@@ -28,8 +32,8 @@ To change the password, change `SITE_PASSWORD` and redeploy. Everyone signs in a
 Only after step 1 works:
 
 1. On GitHub: **Settings → General → Danger Zone → Change repository visibility → Private**.
-2. GitHub Pages stops serving `yegerman.github.io/yaman`. Send the band the new
-   address and password.
+2. GitHub Pages stops serving `yegerman.github.io/yaman`. Send the band
+   `https://yaman.likethepros.ai` and the password.
 3. Cloudflare keeps deploying every push to `main`, because you granted it access
    to the repository in step 1.
 
