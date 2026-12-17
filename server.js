@@ -60,6 +60,12 @@ const server = http.createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD' && !(req.method === 'POST' && url.pathname === '/__login')) {
     res.writeHead(405); return res.end();
   }
+  /* No password set: stay closed rather than publish the charts. ALLOW_OPEN=1 opens it on purpose. */
+  if (!SECRET && process.env.ALLOW_OPEN !== '1') {
+    if (PUBLIC.test(url.pathname)) return serveFile(req, res, url.pathname);
+    res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '60' });
+    return res.end('חדר הג׳אם עוד לא מוגדר: חסרה סיסמה (SITE_PASSWORD).');
+  }
   if (!SECRET || PUBLIC.test(url.pathname)) return serveFile(req, res, url.pathname);
   const cookies = (req.headers.cookie || '').split(/;\s*/);
   if (cookies.some(c => c.startsWith(COOKIE + '=') && same(c.slice(COOKIE.length + 1), TOKEN))) return serveFile(req, res, url.pathname);
@@ -79,4 +85,4 @@ const server = http.createServer((req, res) => {
   }
   loginPage(res, url.pathname + url.search, false);
 });
-server.listen(PORT, () => console.log(`Jam room on port ${PORT}` + (SECRET ? ' (password on)' : ' (no SITE_PASSWORD set: site is open)')));
+server.listen(PORT, () => console.log(`Jam room on port ${PORT}` + (SECRET ? ' (password on)' : process.env.ALLOW_OPEN === '1' ? ' (open on purpose)' : ' (closed: set SITE_PASSWORD)')));
