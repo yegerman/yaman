@@ -68,6 +68,7 @@ const wide = matchMedia('(min-width:1500px)');
 const compactQ = matchMedia('(max-width:1180px)');
 let st = {tab:'lib', q:'', f:'all', sort:LS.get('sort','ready'), cur:null, fs:LS.get('fs2', matchMedia('(max-width:700px)').matches ? 22 : 30), stage:false,
   two:LS.get('two', null), diag:true, scrolling:false, dark:LS.get('dark', false), pedal:LS.get('pedal','page'), auto:LS.get('auto', false),
+  theme:LS.get('theme', LS.get('dark', false) ? 'dark' : 'light'), readable:LS.get('readable', false), show:LS.get('show','all'), names:LS.get('names','names'), inst:LS.get('inst','guitar'), practice:false,
   view:LS.get('view','source'), doc:0, page:0, zoom:1};
 const twoOn = () => st.two == null ? (wide.matches || (st.stage && !narrow.matches)) : st.two;
 
@@ -78,7 +79,12 @@ const SP = window.SourcePages;
 
 const all = () => [base.find(s=>s.id==='x1'), ...added, ...pkgSongs.filter(s=>!baseIds.has(s.id)), ...base.filter(s=>s.id!=='x1')].filter(Boolean);
 const byId = id => id === PRACTICE.id ? PRACTICE : all().find(s => s.id === id);
-const chartOf = id => localCharts[id] || (id === PRACTICE.id ? PRACTICE_CHART : SEED[id]) || null;
+/* Band data from the server (shared charts, requests, jam log, next jam). Empty without the Node server. */
+let band = {charts:{}, requests:[], log:{}, event:null, rsvp:[]}, bandOn = false;
+const newest = (a, b) => a && b ? ((a.at || 0) >= (b.at || 0) ? a : b) : (a || b);
+const chartOf = id => newest(localCharts[id], band.charts[id]) || (id === PRACTICE.id ? PRACTICE_CHART : SEED[id]) || null;
+/* A song's own settings kept on this device: tempo, singer keys, a capo to play with. */
+let bpmMap = LS.get('bpm', {}), singerMap = LS.get('singers', {}), capoMap = LS.get('capo', {}), localLog = LS.get('log', {});
 const hasChart = id => { const c = chartOf(id); return !!(c && c.t && c.t.trim()); };
 /* A chart's key: the written one, or one guessed from its chords. */
 const keyOf = c => c ? (c.k || detectKey(c.t)) : '';
@@ -119,7 +125,7 @@ function fixText(fn){
     const next = {...localCharts, [id]:{...c, t, k:c.k||'', capo:c.capo||0, at:Date.now(), by:null}};
     if(!LS.set('charts', next)) return false;
     fixUndo.push({id, prev: localCharts[id] || null}); if(fixUndo.length > 200) fixUndo.shift();
-    localCharts = next;
+    localCharts = next; pushShared(id);
   }
   return true;
 }
@@ -131,7 +137,7 @@ function fixUndoLast(){
   const [u] = fixUndo.splice(i, 1);
   const next = {...localCharts}; if(u.prev) next[u.id] = u.prev; else delete next[u.id];
   if(!LS.set('charts', next)) return;
-  localCharts = next; fixSel = null;
+  localCharts = next; fixSel = null; if(u.prev) pushShared(u.id); else dropShared(u.id);
   drawSheet(true);
 }
 const fixMove = d => fixSel && fixApply(fixSel.li, ln=>{ const c = ln.chords[fixSel.ci]; if(c) c.pos += d; return c; });
@@ -226,8 +232,10 @@ function fixBar(){
 }
 
 /* ---------- list ---------- */
-const FILTERS = [['all','הכול'],['he','ישראלי'],['en','לועזי'],['ready','עם דף נגינה'],['src','עם דף מקור'],['hot','הכי מנוגנים']];
-const SORTS = [['ready','דפי נגינה קודם'],['az','לפי שם'],['artist','לפי אמן'],['recent','נפתחו לאחרונה']];
+const FILTERS = [['all','הכול'],['he','ישראלי'],['en','לועזי'],['ready','עם דף נגינה'],['easy','קלים'],['src','עם דף מקור'],['hot','הכי מנוגנים']];
+const SORTS = [['ready','דפי נגינה קודם'],['az','לפי שם'],['artist','לפי אמן'],['key','לפי סולם'],['recent','נפתחו לאחרונה'],['stale','לא נוגנו מזמן']];
+const chordsOf = id => { const c = chartOf(id); return c && c.t ? C.chartChords(c.t) : []; };
+const lastPlayed = id => { let d = ''; for(const [day, ids] of Object.entries({...band.log, ...localLog})) if(ids.includes(id) && day > d) d = day; return d; };
 const collator = new Intl.Collator(['he','en'], {sensitivity:'base', numeric:true});
 const isHot = s => s.plays >= 2 || (opens[s.id]?.n || 0) >= 3;
 function visible(){
@@ -238,13 +246,22 @@ function visible(){
     if(st.f==='ready'&&!hasChart(s.id)) return false;
     if(st.f==='src'&&!srcIds.has(s.id)) return false;
     if(st.f==='hot'&&!isHot(s)) return false;
-    return !q || norm(s.title+' '+s.artist).includes(q);
+    if(st.f==='easy'){ const ch = chordsOf(s.id); if(!ch.length || ch.length > 4) return false; }
+    if(!q) return true;
+    if(norm(s.title+' '+s.artist).includes(q)) return true;
+    /* A chord ("Am") finds songs that use it; "סולם G" / "key G" finds songs in that key. */
+    const raw = st.q.trim(), km = raw.match(/^(?:סולם|key|тональность)\s+(\S+)$/i);
+    if(km) return keyOf(chartOf(s.id)) === km[1];
+    if(isChord(raw)) return chordsOf(s.id).includes(raw);
+    return false;
   });
   const by = {
     ready: (a,b)=>hasChart(b.id)-hasChart(a.id),
     az: (a,b)=>collator.compare(a.title,b.title),
     artist: (a,b)=>collator.compare(a.artist||'',b.artist||'') || collator.compare(a.title,b.title),
     recent: (a,b)=>(opens[b.id]?.at||0)-(opens[a.id]?.at||0) || hasChart(b.id)-hasChart(a.id),
+    key: (a,b)=>collator.compare(keyOf(chartOf(a.id))||'~', keyOf(chartOf(b.id))||'~') || collator.compare(a.title,b.title),
+    stale: (a,b)=>hasChart(b.id)-hasChart(a.id) || lastPlayed(a.id).localeCompare(lastPlayed(b.id)) || collator.compare(a.title,b.title),
   }[st.sort] || (()=>0);
   return v.sort(by);
 }
@@ -284,10 +301,18 @@ function drawList(){
     $('#count').textContent = `${v.length} שירים · ${v.filter(s=>hasChart(s.id)).length} עם דף נגינה` + (withSrc ? ` · ${withSrc} עם דף מקור` : '');
     $('#list').innerHTML = v.length ? v.map(s=>rowHtml(s)).join('') : `<li class="empty">לא נמצא. אפשר להוסיף אותו עם "שיר חדש" למעלה.</li>`;
   } else {
-    const js = jam.map(byId).filter(Boolean);
-    $('#count').textContent = js.length ? `${js.length} שירים בתור` : '';
-    $('#list').innerHTML = `<li class="jtools"><button class="btn red" id="jPlay" ${js.length?'':'disabled'}>להתחיל מהראשון</button><button class="btn" id="jShare" ${js.length?'':'disabled'}>שיתוף</button><button class="btn" id="jShuf" ${js.length>1?'':'disabled'}>ערבוב</button><button class="btn" id="jFill">להוסיף 5 אקראיים</button><button class="btn" id="jClear" ${js.length?'':'disabled'}>ניקוי</button></li>`
-      + (js.length ? js.map((s,i)=>rowHtml(s,i)).join('') : `<li class="empty">התור ריק. מוסיפים שירים עם + ברשימה או בדף השיר, והם מופיעים כאן לפי הסדר.</li>`);
+    jam = jam.filter(id => id === BREAK || byId(id));
+    const songs = jam.filter(id => id !== BREAK), total = setTime(songs);
+    $('#count').textContent = songs.length ? `${songs.length} שירים בתור` + (total.sec ? ` · ${fmtDur(total.sec)}` : '') + (total.missing && total.sec ? ` (+${total.missing} בלי אורך)` : '') : '';
+    let setNo = 1, from = 0, rows = '';
+    jam.forEach((id, i)=>{
+      if(id !== BREAK){ rows += rowHtml(byId(id), i); return; }
+      const t = setTime(jam.slice(from, i).filter(x => x !== BREAK)); from = i + 1;
+      rows += `<li class="row brk"><span class="brkl">הפסקה · סוף סט ${setNo++}${t.sec ? ` · ${fmtDur(t.sec)}` : ''}</span><button class="mv" data-up="${i}">${ico('▲','העברה למעלה: הפסקה')}</button><button class="mv" data-down="${i}">${ico('▼','העברה למטה: הפסקה')}</button><button class="add in" data-rmi="${i}">${ico('×','הסרת ההפסקה')}</button></li>`;
+    });
+    $('#list').innerHTML = `<li class="jtools"><button class="btn red" id="jPlay" ${songs.length?'':'disabled'}>להתחיל מהראשון</button><button class="btn" id="jShare" ${songs.length?'':'disabled'}>שיתוף</button><button class="btn" id="jPrint" ${songs.length?'':'disabled'}>הדפסה</button><button class="btn" id="jBreak" ${songs.length?'':'disabled'}>＋ הפסקה</button><button class="btn" id="jShuf" ${songs.length>1?'':'disabled'}>ערבוב</button><button class="btn" id="jFill">להוסיף 5 אקראיים</button><button class="btn" id="jClear" ${jam.length?'':'disabled'}>ניקוי</button></li>`
+      + (songs.length ? rows : `<li class="empty">התור ריק. מוסיפים שירים עם + ברשימה או בדף השיר, והם מופיעים כאן לפי הסדר.</li>`)
+      + requestsHtml() + logHtml();
   }
 }
 
@@ -299,9 +324,10 @@ function drawSheet(keepScroll){
     el.innerHTML = `<div class="welcome"><h1>בוחרים שיר ומתחילים לנגן</h1><p class="by">${all().length} שירים מהפלייליסט. חיפוש מימין, או "שיר בהפתעה" למעלה.</p></div>`;
     return;
   }
-  const c = chartOf(s.id), n = trMap[s.id]||0, k0 = keyOf(c), nm = names(k0, n), used = new Set();
+  const c = chartOf(s.id), n0 = trMap[s.id]||0, uc = capoMap[s.id]||0, n = n0 - uc, k0 = keyOf(c), nm = names(k0, n), used = new Set();
   const body = c && c.t && c.t.trim() ? (st.fix ? C.render(c.t, 0, names(k0, 0), used, FIX) : C.render(c.t, n, nm, used)) : '';
-  const key = k0 ? tp(k0, n, nm) : '', guessed = c && !c.k && k0;
+  const capoAll = (c?.capo||0) + uc, map = c && c.t ? C.songMap(c.t) : '', advice = c && c.t && !st.fix ? C.capoAdvice([...used]) : null;
+  const key = k0 ? tp(k0, n0, names(k0, n0)) : '', guessed = c && !c.k && k0;
   const ji = jam.indexOf(s.id);
   const q = enc(s.title.replace(/\(.*?\)/g,'') + ' ' + (s.artist.includes('להשלים')?'':s.artist.split('/')[0]));
   const links = s.id===PRACTICE.id ? '' : `<div class="links">
@@ -309,12 +335,12 @@ function drawSheet(keepScroll){
     <a href="https://www.ultimate-guitar.com/search.php?search_type=title&value=${q}" target="_blank" rel="noopener">Ultimate Guitar</a>
     <a href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener">YouTube</a>
     <a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Spotify</a></div>`;
-  const src = localCharts[s.id] ? 'local' : SEED[s.id] ? 'seed' : '';
+  const src = band.charts[s.id] && chartOf(s.id) === band.charts[s.id] ? 'band' : localCharts[s.id] ? 'local' : SEED[s.id] ? 'seed' : '';
   const hasSrc = srcIds.has(s.id), view = viewFor(s.id);
-  const credit = view==='source' ? 'מילים ואקורדים מדף המקור' : src==='local' ? 'גרסה אישית' : s.id===PRACTICE.id ? 'מילים וליווי מקוריים לתרגול' : s.id==='x1' && body ? 'ליווי מוצע לג׳אם' : s.id==='e91' && body ? 'האקורדים של לירון' : src==='seed' ? 'דף הנגינה של הלהקה' : body ? 'שלד אקורדים' : hasSrc ? 'דף מקור בלבד' : 'טרם נוסף דף נגינה';
+  const credit = view==='source' ? 'מילים ואקורדים מדף המקור' : src==='band' ? 'הגרסה המשותפת של הלהקה' : src==='local' ? (bandOn ? 'גרסה אישית' : 'גרסה אישית') : s.id===PRACTICE.id ? 'מילים וליווי מקוריים לתרגול' : s.id==='x1' && body ? 'ליווי מוצע לג׳אם' : s.id==='e91' && body ? 'האקורדים של לירון' : src==='seed' ? 'דף הנגינה של הלהקה' : body ? 'שלד אקורדים' : hasSrc ? 'דף מקור בלבד' : 'טרם נוסף דף נגינה';
   const seg = hasSrc ? `<div class="grp seg" role="group" aria-label="מה להציג">${[['chart','דף אקורדים'],['source','דף מקור'],['both','זה לצד זה']]
     .map(([v,l])=>`<button data-view="${v}" class="${v==='both'?'wideonly':''}" aria-pressed="${view===v}">${l}</button>`).join('')}</div>` : '';
-  const diagrams = [...used].map(box).join('');
+  const diagrams = [...used].map(x => C.boxFor(x, st.inst)).join('');
   const showSettings = keepScroll && el.querySelector('.settings')?.open;
   const compact = compactQ.matches, lang = s.lang==='en' ? 'en' : 'he';
   const fsGrp = `<div class="grp" ${view==='source'?'hidden':''}><button id="fsD">${ico('א−','הקטנת הכתב')}</button><button id="fsU">${ico('א+','הגדלת הכתב')}</button></div>`;
@@ -326,10 +352,11 @@ function drawSheet(keepScroll){
       <button class="back" id="back">ספריית שירים</button>
       <div class="songline"><div class="ttl"><h1 dir="auto" lang="${lang}">${esc(s.title)}</h1><div class="by" lang="${lang}">${esc(s.artist)}</div></div>
       <button id="jamT" class="btn setbtn">${ji>=0?'✓ בסטליסט':'+ לסטליסט'}</button></div>
-      <div class="songinfo"><span class="chartkind">${credit}</span>${key && view!=='source'?`<span>${hasSrc?'סולם דף האקורדים':'סולם'} <b dir="ltr">${esc(key)}</b>${guessed&&!n?' <small>(משוער)</small>':''}</span>`:''}${c?.capo && view!=='source'?`<span>קאפו ${esc(c.capo)}</span>`:''}${c?.note?`<span class="songnote">${esc(c.note)}</span>`:''}</div>
+      <div class="songinfo"><span class="chartkind">${credit}</span>${key && view!=='source'?`<span>${hasSrc?'סולם דף האקורדים':'סולם'} <b dir="ltr">${esc(key)}</b>${guessed&&!n?' <small>(משוער)</small>':''}</span>`:''}${capoAll && view!=='source'?`<span>קאפו ${capoAll}</span>`:''}${bpmOf(s.id)?`<span>${bpmOf(s.id)} BPM</span>`:''}${c?.note?`<span class="songnote">${esc(c.note)}</span>`:''}${c?.roles?`<span class="songnote">${esc(c.roles)}</span>`:''}</div>${map && view!=='source' ? `<div class="songmap" dir="auto">${esc(map)}</div>` : ''}
     </div>
     <div class="bar"><div class="ctl">${seg}
       <div class="grp" ${view==='source'?'hidden':''}><button id="trD">${ico('−','חצי טון למטה')}</button><span class="v" id="trV">${n?'סולם '+esc(key||n):'סולם מקורי'}</span><button id="trU">${ico('+','חצי טון למעלה')}</button></div>
+      <button id="countT" class="btn" ${bpmOf(s.id)?'':'disabled'} title="${bpmOf(s.id)?'':'קובעים קצב (BPM) בתפריט'}">ספירה</button><button id="metroT" class="btn ${metro.on?'on':''}" aria-pressed="${metro.on}" ${bpmOf(s.id)?'':'disabled'}><span class="beat" aria-hidden="true"></span>מטרונום</button>
       <button id="scr" class="btn scrollbtn" aria-pressed="${st.scrolling}">${st.scrolling?'עצירה':'גלילה'}</button>
       <div class="grp spdgrp"><button id="spD" ${durMap[s.id]?'disabled':''}>${ico('−','גלילה איטית יותר')}</button><span class="v" id="spV">${speedLabel(s.id)}</span><button id="spU" ${durMap[s.id]?'disabled':''}>${ico('+','גלילה מהירה יותר')}</button></div>
       ${compact ? '' : fsGrp}
@@ -341,17 +368,29 @@ function drawSheet(keepScroll){
       <p class="hint" id="durHint">${durMap[s.id]?'הגלילה מותאמת לאורך השיר ומסתיימת איתו.':'עם אורך השיר הגלילה מסתיימת יחד איתו. בלי אורך, המהירות נקבעת בכפתורי + ו־− (גם במקלדת) ונשמרת לשיר הזה.'}</p>
       <label for="pedal">דוושה / מקש עמוד</label><select id="pedal"><option value="page" ${st.pedal==='page'?'selected':''}>גלילת מסך</option><option value="song" ${st.pedal==='song'?'selected':''}>שיר הבא</option><option value="scroll" ${st.pedal==='scroll'?'selected':''}>התחלה ועצירה</option></select>
       <button class="btn ${st.diag?'on':''}" aria-pressed="${st.diag}" id="dgT">תרשימי אקורדים</button><button class="btn ${two?'on':''}" aria-pressed="${two}" id="twoT">שני טורים</button>
-      <button class="btn ${st.auto?'on':''}" aria-pressed="${st.auto}" id="autoT">מעבר אוטומטי לשיר הבא</button><button class="btn ${st.dark?'on':''}" aria-pressed="${st.dark}" id="darkT">תצוגה כהה</button></div></details>
+      <button class="btn ${st.auto?'on':''}" aria-pressed="${st.auto}" id="autoT">מעבר אוטומטי לשיר הבא</button><button class="btn ${st.practice?'on':''}" aria-pressed="${!!st.practice}" id="practiceT">מצב תרגול</button>
+      <label for="showSel">מה מוצג</label><select id="showSel">${[['all','מילים ואקורדים'],['chords','רק אקורדים'],['lyrics','רק מילים']].map(([v,l])=>`<option value="${v}" ${st.show===v?'selected':''}>${l}</option>`).join('')}</select>
+      <label for="namesSel">שמות האקורדים</label><select id="namesSel">${[['names','שמות (Am)'],['numbers','מספרים (vi)'],['bass','רק תו הבס']].map(([v,l])=>`<option value="${v}" ${st.names===v?'selected':''}>${l}</option>`).join('')}</select>
+      <label for="instSel">כלי</label><select id="instSel">${[['guitar','גיטרה'],['left','גיטרה לשמאליים'],['uke','יוקלילי'],['piano','פסנתר']].map(([v,l])=>`<option value="${v}" ${st.inst===v?'selected':''}>${l}</option>`).join('')}</select>
+      <label for="themeSel">ערכת צבעים</label><select id="themeSel">${[['light','רגילה'],['dark','כהה'],['contrast','ניגודיות גבוהה']].map(([v,l])=>`<option value="${v}" ${st.theme===v?'selected':''}>${l}</option>`).join('')}</select>
+      <button class="btn ${st.readable?'on':''}" aria-pressed="${!!st.readable}" id="fontT">גופן קריא</button>
+      <label for="bpm">קצב (BPM)</label><span class="bpmrow"><input id="bpm" inputmode="numeric" autocomplete="off" placeholder="120" value="${bpmOf(s.id)||''}"><button class="btn" id="tapT">הקשה</button></span>
+      ${extrasHtml(s, c, advice, uc)}</div></details>
     </div></div>
     <div class="body view-${view}" style="--fs:${st.fs}px">
     ${hasSrc && view!=='chart' ? `<section class="srcpane" id="srcpane" aria-label="דף מקור"></section>` : ''}
     <div class="chartpane" ${view==='source'?'hidden':''}>
-    ${body && st.diag && diagrams?`<aside class="chordrack"><h2>אקורדים לשיר</h2><p>${c?.capo ? `צורות עם קאפו ${esc(c.capo)}. ` : ''}לחצו על אקורד להאזנה</p><div class="diag">${diagrams}</div></aside>`:''}
-    <div class="score">${body?`<div class="txt ${two?'two':''}" dir="${s.lang==='en'?'ltr':'rtl'}" lang="${lang}">${body}</div>`:'<p class="note">אפשר להוסיף לשיר מילים ואקורדים משלכם בעריכה, או לייבא דף נגינה שיש לכם רשות להשתמש בו.</p>'}</div>
+    ${body && st.diag && diagrams && st.show!=='lyrics'?`<aside class="chordrack"><h2>אקורדים לשיר</h2><p>${capoAll ? `צורות עם קאפו ${capoAll}. ` : ''}לחצו על אקורד להאזנה</p><div class="diag">${diagrams}</div></aside>`:''}
+    <div class="score">${body?`<div class="txt ${two?'two':''} show-${st.fix?'all':st.show}${st.practice?' practice':''}" dir="${s.lang==='en'?'ltr':'rtl'}" lang="${lang}">${body}</div>`:'<p class="note">אפשר להוסיף לשיר מילים ואקורדים משלכם בעריכה, או לייבא דף נגינה שיש לכם רשות להשתמש בו.</p>'}</div>
     </div>
     <footer>${links}</footer></div>${(()=>{ const L = setList(), li = L.indexOf(s.id); return li>=0 ? navHtml(li, L) : ''; })()}${st.fix && body ? fixBar() : ''}`;
   if(!keepScroll) el.scrollTop = 0;
   if(hasSrc && view!=='chart') drawSource();
+  /* Numbers or bass notes in place of chord names (the chart itself is unchanged). */
+  if(!st.fix && st.names !== 'names'){
+    const kk = key || k0;
+    el.querySelectorAll('.txt .ch').forEach(b=>{ const t = b.textContent.trim(); if(!t || !isChord(t)) return; b.textContent = st.names === 'bass' ? C.bassNote(t) : C.toNumeral(t, kk); });
+  }
 }
 
 /* ---------- source pages ---------- */
@@ -489,6 +528,7 @@ function openSong(id, opts={}){
   drawSheet(); drawList();
   const r = document.querySelector('.row.cur'); if(r && !opts.noListScroll) r.scrollIntoView({block:'nearest'});
   if(!opts.fromLive) liveSend();
+  noteLog(id);
 }
 /* Back to the library: on phones the list replaces the song. */
 function showList(){
@@ -527,7 +567,8 @@ function step(t){
   const el=$('#sheet'); if(!st.scrolling) return;
   if(last){ acc += (t-last)/1000 * scrollRate(el); const px=Math.floor(acc); if(px){ el.scrollTop += px; acc -= px; } }
   last=t;
-  if(el.scrollTop + el.clientHeight >= el.scrollHeight - 2){
+  practiceMark(el, t);
+  if(!loopPart && el.scrollTop + el.clientHeight >= el.scrollHeight - 2){
     advanceScroll();
     return;
   }
@@ -556,7 +597,7 @@ function scrollRate(el){
   const dur = durMap[st.cur];
   const doc = viewFor(st.cur)==='source' && srcCache.docs?.[st.doc];
   if(dur) return Math.max(0, el.scrollHeight - el.clientHeight - scrollStart) / (dur / (doc ? doc.pages.length : 1));
-  return speedPx(spdMap[st.cur]||SPD_DEFAULT);
+  return speedPx(spdMap[st.cur]||SPD_DEFAULT) * (st.practice ? 0.7 : 1);
 }
 async function advanceScroll(){
   const doc = viewFor(st.cur)==='source' && srcCache.docs?.[st.doc];
@@ -620,27 +661,29 @@ function stepSong(dir){
 const live = {mode: LS.get('liveMode','off'), name: LS.get('liveName',''), id: LS.get('liveId',null), state:null, es:null, poll:0, available:false};
 if(!live.id || !/^[A-Za-z0-9_-]{1,64}$/.test(live.id)){ live.id = 'd' + Math.random().toString(36).slice(2, 12); LS.set('liveId', live.id); }
 /* Followers see the leader's setlist in the next/previous bar. */
-const setList = () => (live.mode === 'follow' && live.state && live.state.set && live.state.set.length) ? live.state.set : jam;
+const setList = () => ((live.mode === 'follow' && live.state && live.state.set && live.state.set.length) ? live.state.set : jam).filter(id => id !== '--');
 async function liveInit(){
   try {
     const r = await fetch('live/state', {cache:'no-store'});
     if(!r.ok || !(r.headers.get('content-type') || '').includes('json')) return;
     live.available = true; live.state = await r.json();
-    if(live.mode !== 'off') liveConnect();
+    liveConnect(); bandLoad();
     drawLive();
   } catch { /* live mode needs the Node server */ }
 }
 function liveConnect(){
-  liveDisconnect(); if(live.mode === 'off') return;
+  liveDisconnect();
   if(!window.EventSource) return livePoll();
   let fails = 0;
   const es = new EventSource('live/events'); live.es = es;
   es.onmessage = e => { fails = 0; try { onLive(JSON.parse(e.data)); } catch { /* ignore a bad message */ } };
+  es.addEventListener('band', e => { try { onBand(JSON.parse(e.data)); } catch { /* ignore */ } });
   es.onerror = () => { if(++fails >= 3){ es.close(); live.es = null; livePoll(); } };
 }
 function livePoll(){
   clearInterval(live.poll);
-  live.poll = setInterval(async ()=>{ try { const r = await fetch('live/state', {cache:'no-store'}); if(r.ok) onLive(await r.json()); } catch { /* offline for now */ } }, 3000);
+  let k = 0;
+  live.poll = setInterval(async ()=>{ try { const r = await fetch('live/state', {cache:'no-store'}); if(r.ok) onLive(await r.json()); if(++k % 5 === 0) bandLoad(); } catch { /* offline for now */ } }, 3000);
 }
 function liveDisconnect(){ if(live.es){ live.es.close(); live.es = null; } clearInterval(live.poll); }
 function onLive(s){
@@ -677,7 +720,7 @@ function openLive(){
 document.addEventListener('change', e=>{
   if(e.target.name === 'liveMode'){
     live.mode = e.target.value; LS.set('liveMode', live.mode);
-    if(live.mode === 'off') liveDisconnect(); else liveConnect();
+    liveConnect();
     if(live.mode === 'lead') liveSend();
     if(live.mode === 'follow' && live.state && live.state.song && live.state.leader && live.state.leader.id !== live.id && byId(live.state.song)) openSong(live.state.song, {fromLive:true});
     drawLive(); if(st.cur) drawSheet(true);
@@ -685,6 +728,199 @@ document.addEventListener('change', e=>{
 });
 document.addEventListener('input', e=>{ if(e.target.id === 'liveName'){ live.name = e.target.value.trim().slice(0, 30); LS.set('liveName', live.name); } });
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'visible' && live.mode !== 'off' && live.available) liveConnect(); });
+
+/* ---------- band: shared charts, requests, the jam log and the next jam ---------- */
+const BREAK = '--';
+const by = () => live.name || '';
+function pushShared(id){
+  if(!bandOn) return;
+  const c = localCharts[id]; if(!c) return;
+  fetch('api/charts/' + encodeURIComponent(id), {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({...c, by: by()})})
+    .then(r => r.ok ? r.json() : null).then(saved => { if(saved){ band.charts[id] = saved; } }).catch(()=>{});
+}
+function dropShared(id){ if(bandOn && band.charts[id]){ delete band.charts[id]; fetch('api/charts/' + encodeURIComponent(id), {method:'DELETE'}).catch(()=>{}); } }
+/* Changes a few fields of a song's chart (tempo, singer keys, recordings) as a saved edit. */
+function updateChart(id, fields){
+  const c = chartOf(id); if(!c || !c.t) return false;
+  const next = {...localCharts, [id]: {...c, ...fields, at: Date.now(), by: by()}};
+  if(!LS.set('charts', next)) return false;
+  localCharts = next; pushShared(id); return true;
+}
+async function bandLoad(){
+  try { const r = await fetch('api/band', {cache:'no-store'}); if(!r.ok) return; onBand(await r.json()); bandOn = true; } catch { /* no server */ }
+}
+function onBand(data){
+  if(!data || typeof data !== 'object') return;
+  const before = st.cur && band.charts[st.cur];
+  band = {charts: data.charts || {}, requests: data.requests || [], log: data.log || {}, event: data.event || null, rsvp: data.rsvp || []};
+  bandOn = true;
+  drawEvent(); drawList();
+  const after = st.cur && band.charts[st.cur];
+  if(st.cur && JSON.stringify(before) !== JSON.stringify(after) && !st.fix && !document.querySelector('dialog[open]')) drawSheet(true);
+}
+const today = () => new Date().toLocaleDateString('sv-SE');
+function noteLog(id){
+  if(!id || id === PRACTICE.id || (!jam.includes(id) && live.mode !== 'lead')) return;
+  const d = today(), list = localLog[d] || [];
+  if(!list.includes(id)){ localLog = {...localLog, [d]: [...list, id]}; const days = Object.keys(localLog).sort(); while(days.length > 60) delete localLog[days.shift()]; LS.set('log', localLog); }
+}
+function setTime(ids){ let sec = 0, missing = 0; for(const id of ids){ if(durMap[id]) sec += durMap[id]; else missing++; } return {sec, missing}; }
+
+/* Requests: anyone asks for a song, others add a vote, the leader takes it into the setlist. */
+function requestsHtml(){
+  if(!bandOn) return '';
+  const list = band.requests.filter(r => byId(r.song)).sort((a,b)=>b.votes-a.votes || a.at-b.at);
+  return `<li class="yr">בקשות${list.length ? ` (${list.length})` : ''}</li>` + (list.length ? list.map(r=>{ const s = byId(r.song);
+    return `<li class="row req"><button class="open" data-open="${esc(s.id)}"><b><bdi>${esc(s.title)}</bdi></b><span>${r.by ? esc(r.by) + ' · ' : ''}${r.votes} קולות</span></button><button class="mv" data-vote="${esc(s.id)}">${ico('+1','עוד קול: '+esc(s.title))}</button><button class="mv" data-take="${esc(s.id)}">${ico('↵','לסטליסט: '+esc(s.title))}</button><button class="add in" data-unreq="${esc(s.id)}">${ico('×','הסרת הבקשה: '+esc(s.title))}</button></li>`; }).join('')
+    : `<li class="empty">אין בקשות. בדף של כל שיר יש כפתור "בקשה".</li>`);
+}
+async function requestSong(id){
+  try { const r = await fetch('api/requests', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({song:id, name: by()})}); if(r.ok) toast(T('הבקשה נשלחה: ') + byId(id).title); } catch { toast(T('הבקשה לא נשלחה. אין חיבור.')); }
+}
+/* The jam log: what was played each evening. */
+function logHtml(){
+  const all = {...localLog}; for(const [d, ids] of Object.entries(band.log)) all[d] = [...new Set([...(all[d]||[]), ...ids])];
+  const days = Object.keys(all).sort().reverse().slice(0, 12);
+  if(!days.length) return '';
+  return `<li class="yr">יומן הג׳אמים</li>` + days.map(d=>{ const songs = all[d].map(byId).filter(Boolean);
+    return `<li class="logday"><details><summary>${esc(heDate.format(new Date(d + 'T12:00')))} · ${songs.length} שירים</summary><p dir="auto">${songs.map(s=>`<button class="linkbtn" data-open="${esc(s.id)}">${esc(s.title)}</button>`).join(' · ')}</p></details></li>`; }).join('');
+}
+
+/* The next jam, with who's coming. */
+function drawEvent(){
+  const box = $('#eventBox'); if(!box) return;
+  if(!bandOn){ box.hidden = true; return; }
+  box.hidden = false;
+  const e = band.event;
+  if(!e || !e.when || new Date(e.when) < new Date(Date.now() - 6 * 3600e3)){ box.innerHTML = `<button class="linkbtn" id="evEdit">קביעת הג׳אם הבא</button>`; return; }
+  const when = new Date(e.when), yes = band.rsvp.filter(r=>r.answer==='yes'), maybe = band.rsvp.filter(r=>r.answer==='maybe'), mine = band.rsvp.find(r=>r.name === by());
+  const fmt = new Intl.DateTimeFormat(document.documentElement.lang || 'he', {weekday:'long', day:'numeric', month:'long', hour:'2-digit', minute:'2-digit'});
+  box.innerHTML = `<div class="evhead"><b>הג׳אם הבא</b><button class="linkbtn" id="evEdit">שינוי</button></div>
+    <div class="evwhen">${esc(fmt.format(when))}${e.where ? ` · ${esc(e.where)}` : ''}</div>${e.note ? `<div class="hint">${esc(e.note)}</div>` : ''}
+    <div class="evrsvp" role="group" aria-label="מגיעים?">${[['yes','מגיע/ה'],['maybe','אולי'],['no','לא הפעם']].map(([v,l])=>`<button class="chip ${mine&&mine.answer===v?'on':''}" data-rsvp="${v}" aria-pressed="${!!(mine&&mine.answer===v)}">${l}</button>`).join('')}<button class="chip" id="evIcs">ליומן</button></div>
+    <div class="hint" title="${esc(yes.map(r=>r.name).join(', '))}">${yes.length} מגיעים${maybe.length ? ` · ${maybe.length} אולי` : ''}${yes.length ? ': ' + esc(yes.map(r=>r.name).slice(0,6).join(', ')) : ''}</div>`;
+}
+async function rsvp(answer){
+  if(!by()){ toast(T('כתבו את השם שלכם בחלון "שידור חי" ואז ענו')); return openLive(); }
+  try { await fetch('api/rsvp', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id: live.id, name: by(), answer})}); } catch { toast(T('אין חיבור כרגע')); }
+}
+function downloadIcs(){
+  const e = band.event; if(!e) return;
+  const d = new Date(e.when), z = x => String(x).padStart(2, '0');
+  const stamp = t => `${t.getUTCFullYear()}${z(t.getUTCMonth()+1)}${z(t.getUTCDate())}T${z(t.getUTCHours())}${z(t.getUTCMinutes())}00Z`;
+  const clean = v => String(v || '').replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, ' ');
+  const ics = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//jamroom//EN','BEGIN:VEVENT',`UID:${stamp(d)}@theyaman.studio`,`DTSTAMP:${stamp(new Date())}`,`DTSTART:${stamp(d)}`,`DTEND:${stamp(new Date(d.getTime()+3*3600e3))}`,
+    `SUMMARY:${clean('ג׳אם · דא יאמן וחסרי הרגש')}`, e.where ? `LOCATION:${clean(e.where)}` : '', e.note ? `DESCRIPTION:${clean(e.note)}` : '', 'BEGIN:VALARM','TRIGGER:-PT2H','ACTION:DISPLAY','DESCRIPTION:Jam','END:VALARM','END:VEVENT','END:VCALENDAR'].filter(Boolean).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], {type:'text/calendar'})); a.download = 'jam.ics';
+  document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+}
+function openEventDlg(){
+  const e = band.event || {}, d = e.when ? new Date(e.when) : null, z = x => String(x).padStart(2,'0');
+  $('#evWhen').value = d ? `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}` : '';
+  $('#evWhere').value = e.where || ''; $('#evNote').value = e.note || '';
+  $('#evClear').hidden = !band.event; $('#eventDlg').showModal();
+}
+async function saveEvent(clear){
+  const v = $('#evWhen').value, body = clear ? {when:''} : {when: v ? new Date(v).toISOString() : '', where: $('#evWhere').value.trim(), note: $('#evNote').value.trim(), by: by()};
+  if(!clear && !v) return toast(T('בחרו תאריך ושעה'));
+  try { const r = await fetch('api/event', {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)}); if(r.ok) $('#eventDlg').close(); } catch { toast(T('אין חיבור כרגע')); }
+}
+
+/* ---------- tempo: count-in, metronome, tap ---------- */
+const bpmOf = id => +(bpmMap[id] || chartOf(id)?.bpm || 0);
+const metro = {on:false, timer:0, next:0, beat:0};
+function click(t, accent){
+  audioContext ??= new (window.AudioContext || window.webkitAudioContext)();
+  const o = audioContext.createOscillator(), g = audioContext.createGain();
+  o.frequency.value = accent ? 1500 : 1000; o.type = 'square';
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.12, t + .002); g.gain.exponentialRampToValueAtTime(.0001, t + .06);
+  o.connect(g).connect(audioContext.destination); o.start(t); o.stop(t + .07); o.onended = () => { o.disconnect(); g.disconnect(); };
+}
+function flash(n){ const f = $('#beatFlash'); if(!f) return; f.textContent = n || ''; f.classList.remove('show'); void f.offsetWidth; f.classList.add('show'); document.querySelectorAll('.beat').forEach(b=>{ b.classList.toggle('one', n === 1); b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); }); }
+async function countIn(){
+  const bpm = bpmOf(st.cur); if(!bpm) return toast(T('קובעים קצב (BPM) בתפריט'));
+  try { audioContext ??= new (window.AudioContext || window.webkitAudioContext)(); await audioContext.resume(); } catch { /* visual only */ }
+  stopScroll(); const beat = 60 / bpm, t0 = audioContext ? audioContext.currentTime + .1 : 0;
+  for(let i = 0; i < 4; i++){ if(audioContext) click(t0 + i * beat, i === 0); setTimeout(()=>flash(i + 1), 100 + i * beat * 1000); }
+  setTimeout(()=>{ flash(0); if(st.cur) startScroll(); }, 100 + 4 * beat * 1000);
+}
+function metroToggle(){
+  if(metro.on){ metro.on = false; clearInterval(metro.timer); drawSheet(true); return; }
+  const bpm = bpmOf(st.cur); if(!bpm) return toast(T('קובעים קצב (BPM) בתפריט'));
+  try { audioContext ??= new (window.AudioContext || window.webkitAudioContext)(); audioContext.resume(); } catch { /* visual only */ }
+  metro.on = true; metro.beat = 0; metro.next = audioContext ? audioContext.currentTime + .1 : 0;
+  metro.timer = setInterval(()=>{
+    const b = bpmOf(st.cur) || bpm, dur = 60 / b;
+    while(audioContext && metro.next < audioContext.currentTime + .15){ const n = metro.beat % 4 + 1, at = metro.next; click(at, n === 1); setTimeout(()=>flash(0) || document.querySelectorAll('.beat').forEach(x=>{ x.classList.toggle('one', n===1); x.classList.remove('hit'); void x.offsetWidth; x.classList.add('hit'); }), Math.max(0, (at - audioContext.currentTime) * 1000)); metro.next += dur; metro.beat++; }
+  }, 40);
+  drawSheet(true);
+}
+const taps = [];
+function tapTempo(){
+  const now = performance.now(); if(taps.length && now - taps[taps.length-1] > 2500) taps.length = 0;
+  taps.push(now); if(taps.length > 6) taps.shift();
+  if(taps.length >= 3){ const gaps = taps.slice(1).map((t,i)=>t - taps[i]), avg = gaps.reduce((a,b)=>a+b) / gaps.length; setBpm(Math.round(60000 / avg)); }
+  else toast(T('המשיכו להקיש בקצב השיר'));
+}
+function setBpm(v){
+  const id = st.cur, b = Math.max(0, Math.min(300, Math.round(+v || 0)));
+  if(b) bpmMap = {...bpmMap, [id]: b}; else { bpmMap = {...bpmMap}; delete bpmMap[id]; }
+  LS.set('bpm', bpmMap);
+  if(chartOf(id)?.t && (chartOf(id).bpm || 0) !== b) updateChart(id, {bpm: b});
+  drawSheet(true); const i = $('#bpm'); if(i) i.focus();
+}
+
+/* ---------- singer keys, capo helper and recordings, in the settings menu ---------- */
+const singersOf = id => ({...(chartOf(id)?.keys || {}), ...(singerMap[id] || {})});
+function extrasHtml(s, c, advice, uc){
+  const keys = singersOf(s.id), n0 = trMap[s.id] || 0;
+  const recs = (c?.recs || []).map(r => ({...r, track: rec.jams.flatMap(j=>j.tracks).find(t=>t.path===r.path)})).filter(r=>r.track);
+  const played = Object.entries({...band.log, ...localLog}).filter(([,ids])=>ids.includes(s.id)).map(([d])=>d).sort().reverse().slice(0, 4);
+  const jamOn = d => rec.jams.find(j => j.date && j.date.d && `${j.date.y}-${String(j.date.m).padStart(2,'0')}-${String(j.date.d).padStart(2,'0')}` === d);
+  return `<div class="full sect"><b>סולם לפי זמר</b><div class="chips">${Object.entries(keys).map(([name, k])=>`<button class="chip ${k===n0?'on':''}" data-singer="${esc(name)}" data-k="${k}">${esc(name)} (${k>0?'+':''}${k})</button>`).join('') || '<span class="hint">אין עדיין</span>'}</div>
+      <span class="bpmrow"><input id="singerName" maxlength="30" placeholder="שם הזמר/ת" aria-label="שם הזמר/ת"><button class="btn" id="singerSave">שמירת הסולם הנוכחי</button></span></div>
+    <div class="full sect"><b>קאפו</b>${uc ? `<p class="hint">מנגנים עם קאפו ${uc}, והאקורדים מוצגים כצורות.</p><button class="btn" id="capoOff">בלי קאפו</button>` : advice ? `<p class="hint">עם קאפו ${advice.capo}: ${advice.easy} מתוך ${advice.of} אקורדים בצורות פתוחות (${esc(advice.shapes.slice(0,6).join(', '))}).</p><button class="btn" id="capoOn" data-capo="${advice.capo}">לנגן עם קאפו ${advice.capo}</button>` : '<p class="hint">האקורדים כבר נוחים בלי קאפו.</p>'}</div>
+    ${bandOn && s.id !== PRACTICE.id ? `<div class="full sect"><button class="btn" id="reqT">בקשה: לנגן את השיר הזה</button></div>` : ''}
+    <div class="full sect"><b>הקלטות של השיר</b>${recs.map(r=>`<a class="reclink" href="${esc(r.track.url)}" target="_blank" rel="noopener"><bdi>${esc(r.track.name)}</bdi>${r.t ? ` · ${fmtDur(r.t)}` : ''}</a>`).join('')}
+      ${played.map(d=>{ const j = jamOn(d); return `<span class="hint">נוגן ב־${esc(heDate.format(new Date(d+'T12:00')))}${j ? ` · <a href="${esc(j.tracks[0].url)}" target="_blank" rel="noopener">להקלטה</a>` : ''}</span>`; }).join('')}
+      ${c?.t && rec.jams.length ? `<span class="bpmrow"><select id="recPick" aria-label="הקלטה">${rec.jams.slice(0, 40).flatMap(j=>j.tracks.map(t=>`<option value="${esc(t.path)}">${esc(jamWhen(j))} · ${esc(t.name)}</option>`)).join('')}</select><input id="recAt" placeholder="12:30" inputmode="numeric" aria-label="מאיזו דקה"><button class="btn" id="recAdd">קישור</button></span>` : ''}</div>`;
+}
+
+/* ---------- practice: the line being played lights up; tap a part's heading to loop it ---------- */
+let loopPart = null, lastMark = 0;
+function practiceMark(el, t){
+  if(!st.practice || t - lastMark < 180) return; lastMark = t;
+  const bar = el.querySelector('.bar'), y = el.getBoundingClientRect().top + (bar ? bar.offsetHeight : 0) + el.clientHeight * 0.3;
+  let pick = null;
+  for(const r of el.querySelectorAll('.txt > .ly, .txt > .pairs, .txt > .bars, .txt > .cl')){ const b = r.getBoundingClientRect(); if(b.top <= y) pick = r; else break; }
+  el.querySelectorAll('.txt .now').forEach(x=>{ if(x !== pick) x.classList.remove('now'); }); if(pick) pick.classList.add('now');
+  if(loopPart){
+    const secs = [...el.querySelectorAll('.txt .sec')], i = secs.findIndex(x=>x.textContent === loopPart);
+    if(i >= 0){ const top = secs[i].offsetTop, end = secs[i+1] ? secs[i+1].offsetTop : el.scrollHeight; if(el.scrollTop + el.clientHeight * 0.3 > end) el.scrollTop = top - 40; }
+  }
+}
+
+/* ---------- print the evening: setlist sheet, then every chart ---------- */
+function printEvening(){
+  const songs = jam.filter(id => id !== BREAK).map(byId).filter(Boolean);
+  let setNo = 1, html = `<h1>${esc(T('הסטליסט'))} · ${esc(heDate.format(new Date()))}</h1><table><thead><tr><th>#</th><th>${esc(T('שם השיר'))}</th><th>${esc(T('אמן'))}</th><th>${esc(T('סולם'))}</th><th>${esc(T('אורך השיר'))}</th></tr></thead><tbody>`, i = 0;
+  for(const id of jam){
+    if(id === BREAK){ html += `<tr class="pbrk"><td colspan="5">${esc(T('הפסקה'))} · ${esc(T('סוף סט'))} ${setNo++}</td></tr>`; continue; }
+    const s = byId(id); if(!s) continue; const c = chartOf(id), n = trMap[id] || 0, k = keyOf(c);
+    html += `<tr><td>${++i}</td><td>${esc(s.title)}</td><td>${esc(s.artist)}</td><td dir="ltr">${k ? esc(tp(k, n, names(k, n))) : ''}</td><td>${fmtDur(durMap[id]) || ''}</td></tr>`;
+  }
+  html += `</tbody></table>`;
+  for(const s of songs){
+    const c = chartOf(s.id); if(!c || !c.t || !c.t.trim()) continue;
+    const n = (trMap[s.id] || 0) - (capoMap[s.id] || 0), k = keyOf(c);
+    html += `<section class="psong"><h2 dir="auto">${esc(s.title)} <small>${esc(s.artist)}</small></h2><div class="txt" dir="${s.lang==='en'?'ltr':'rtl'}">${C.render(c.t, n, names(k, n), new Set())}</div></section>`;
+  }
+  const area = $('#printArea'); area.innerHTML = html; area.hidden = false;
+  document.body.classList.add('printing');
+  const done = () => { document.body.classList.remove('printing'); area.hidden = true; area.innerHTML = ''; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(()=>{ try { window.print(); } catch { done(); } }, 50);
+}
 
 /* ---------- jam queue ---------- */
 function saveJam(){
@@ -718,9 +954,10 @@ async function openShare(){
 }
 let incomingSet = null;
 function offerSet(ids){
-  incomingSet = ids.filter(id => byId(id));
+  incomingSet = ids.filter(id => id === '--' || byId(id));
   if(!incomingSet.length) return;
-  $('#setInfo').textContent = `${incomingSet.length} שירים: ` + incomingSet.slice(0, 6).map(id=>byId(id).title).join(' · ') + (incomingSet.length > 6 ? ' …' : '');
+  const only = incomingSet.filter(id => id !== '--');
+  $('#setInfo').textContent = `${only.length} שירים: ` + only.slice(0, 6).map(id=>byId(id).title).join(' · ') + (only.length > 6 ? ' …' : '');
   $('#setMine').textContent = jam.length ? `הסטליסט הנוכחי שלכם (${jam.length} שירים) יוחלף.` : '';
   $('#setDlg').showModal();
 }
@@ -728,6 +965,7 @@ function offerSet(ids){
 /* ---------- chord sound ---------- */
 let audioContext;
 async function playChord(name){
+  if(st.inst === 'piano' || st.inst === 'uke') return playTones(name);
   const fingering = C.shape(name);
   if (!fingering) return;
   try {
@@ -754,13 +992,26 @@ async function playChord(name){
 
 /* ---------- editor ---------- */
 let edBefore = '';
-const edValue = () => [$('#edKey').value, $('#edCapo').value, $('#edNote').value, $('#edText').value].join('\u0000');
+const edValue = () => [$('#edKey').value, $('#edCapo').value, $('#edNote').value, $('#edRoles').value, $('#edText').value].join('\u0000');
+function playTones(name){
+  const ct = C.chordTones(name); if(!ct) return;
+  try {
+    audioContext ??= new (window.AudioContext || window.webkitAudioContext)(); audioContext.resume();
+    const base = 60 + ct.bass, notes = [base - 12, ...ct.pcs.map(pc => { let x = 60 + pc; while(x <= base - 12) x += 12; return x; })];
+    notes.forEach((m, i) => {
+      const t = audioContext.currentTime + i * .02, o = audioContext.createOscillator(), g = audioContext.createGain();
+      o.type = st.inst === 'piano' ? 'sine' : 'triangle'; o.frequency.value = 440 * 2 ** ((m - 69) / 12);
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.07, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + 1.6);
+      o.connect(g).connect(audioContext.destination); o.start(t); o.stop(t + 1.62); o.onended = () => { o.disconnect(); g.disconnect(); };
+    });
+  } catch { toast('הדפדפן לא הצליח להשמיע את האקורד'); }
+}
 function openEditor(){
   const s = byId(st.cur); if(!s) return;
   const c = chartOf(s.id) || {};
   $('#edTitle').textContent = `אקורדים: ${s.title}`;
   $('#edKey').value = c.k||''; $('#edKey').placeholder = c.t ? `למשל ${detectKey(c.t) || 'Am'}` : 'למשל Am';
-  $('#edCapo').value = c.capo||''; $('#edNote').value = c.note||''; $('#edText').value = c.t||'';
+  $('#edCapo').value = c.capo||''; $('#edNote').value = c.note||''; $('#edRoles').value = c.roles||''; $('#edText').value = c.t||'';
   $('#edText').style.direction = s.lang==='en'?'ltr':'rtl'; $('#edText').style.textAlign = s.lang==='en'?'left':'right';
   $('#edReset').hidden = !(SEED[s.id] && localCharts[s.id]);
   edBefore = edValue();
@@ -774,13 +1025,13 @@ function closeEditor(){
 function saveChart(e){
   e.preventDefault();
   const id = st.cur, t = $('#edText').value.slice(0,60000), k = $('#edKey').value.trim().slice(0,8), capo = Math.max(0,Math.min(11,parseInt($('#edCapo').value)||0));
-  const note = $('#edNote').value.trim().slice(0,160);
-  const doc = {t, k, capo, note, at:Date.now(), by:null};
+  const note = $('#edNote').value.trim().slice(0,160), roles = $('#edRoles').value.trim().slice(0,200), prev = chartOf(id) || {};
+  const doc = {...prev, t, k, capo, note, roles, at:Date.now(), by:by()};
   const next = {...localCharts, [id]:doc};
   if(!LS.set('charts',next)) return;
-  localCharts = next;
+  localCharts = next; pushShared(id);
   $('#ed').close();
-  toast('דף הנגינה נשמר בדפדפן הזה');
+  toast(bandOn ? 'דף הנגינה נשמר לכל הלהקה' : 'דף הנגינה נשמר בדפדפן הזה');
   drawSheet(true); drawList();
 }
 function resetChart(){
@@ -788,10 +1039,10 @@ function resetChart(){
   const next = {...localCharts};
   delete next[id];
   if(!LS.set('charts',next)) return;
-  localCharts = next;
+  localCharts = next; dropShared(id);
   $('#ed').close();
   drawSheet(true); drawList();
-  toast('דף הנגינה חזר לגרסת הלהקה', {label:'ביטול', fn(){ const back = {...localCharts, [id]:prev}; if(LS.set('charts', back)){ localCharts = back; if(st.cur===id) drawSheet(true); drawList(); } }});
+  toast('דף הנגינה חזר לגרסת הלהקה', {label:'ביטול', fn(){ const back = {...localCharts, [id]:prev}; if(LS.set('charts', back)){ localCharts = back; pushShared(id); if(st.cur===id) drawSheet(true); drawList(); } }});
 }
 
 /* ---------- lyrics: paste the words, they land under the chart's chords ---------- */
@@ -826,7 +1077,7 @@ function saveLyrics(e){
   const next = {...localCharts, [id]:{...c, t:lyMerged.slice(0,60000), k:c.k||'', capo:c.capo||0, at:Date.now(), by:null}};
   if(!LS.set('charts', next)) return;
   fixUndo.push({id, prev: localCharts[id] || null});
-  localCharts = next; lyMerged = null;
+  localCharts = next; lyMerged = null; pushShared(id);
   $('#lyDlg').close(); drawSheet(true); drawList();
   toast('המילים נשמרו עם האקורדים. אפשר לכוונן ב״תיקון אקורדים״.', {label:'ביטול', fn(){ fixUndoLast(); }});
 }
@@ -846,7 +1097,10 @@ function randomSong(){
   if(!from.length) return; let s; do { s = from[Math.floor(Math.random()*from.length)]; } while(from.length>1 && s.id===st.cur);
   openSong(s.id, {push:true}); toast(`יאללה: ${s.title}`);
 }
-function applyTheme(){ document.body.classList.toggle('dark', !!st.dark); document.querySelector('meta[name=theme-color]').content = st.dark ? '#111' : '#201d1a'; }
+function applyTheme(){
+  document.body.classList.toggle('dark', st.theme === 'dark'); document.body.classList.toggle('contrast', st.theme === 'contrast'); document.body.classList.toggle('readable', !!st.readable);
+  document.querySelector('meta[name=theme-color]').content = st.theme === 'light' ? '#201d1a' : '#000';
+}
 
 /* ---------- events ---------- */
 document.addEventListener('click', e=>{
@@ -857,6 +1111,13 @@ document.addEventListener('click', e=>{
   if(d.open) return openSong(d.open, {push:true});
   if(d.jam) return toggleJam(d.jam);
   if(d.rm) { jam = jam.filter(x=>x!==d.rm); return saveJam(); }
+  if(d.rmi != null) { jam.splice(+d.rmi, 1); return saveJam(); }
+  if(d.vote) return requestSong(d.vote);
+  if(d.take) { if(!jam.includes(d.take)) jam.push(d.take); saveJam(); fetch('api/requests/' + encodeURIComponent(d.take), {method:'DELETE'}).catch(()=>{}); return toast(T('נוסף לג׳אם של הערב')); }
+  if(d.unreq) { fetch('api/requests/' + encodeURIComponent(d.unreq), {method:'DELETE'}).catch(()=>{}); return; }
+  if(d.rsvp) return rsvp(d.rsvp);
+  if(d.singer != null) { trMap[st.cur] = +d.k; LS.set('tr', trMap); return drawSheet(true); }
+  if(d.capo && t.id === 'capoOn') { capoMap = {...capoMap, [st.cur]: +d.capo}; LS.set('capo', capoMap); return drawSheet(true); }
   if(d.up) { const i=+d.up; if(i>0){ [jam[i-1],jam[i]]=[jam[i],jam[i-1]]; saveJam(); } return; }
   if(d.down) { const i=+d.down; if(i<jam.length-1){ [jam[i+1],jam[i]]=[jam[i],jam[i+1]]; saveJam(); } return; }
   if(d.sound) return playChord(d.sound);
@@ -870,7 +1131,22 @@ document.addEventListener('click', e=>{
     liveBtn: openLive,
     toastAct(){ const a = toastAction; $('#toast').classList.remove('show','act'); toastAction = null; if(a) a.fn(); },
     tLib(){ st.tab='lib'; drawList(); }, tJam(){ st.tab='jam'; drawList(); }, tRec(){ st.tab='rec'; drawList(); },
-    jPlay(){ if(jam[0]) openSong(jam[0], {push:true}); },
+    jPlay(){ const f = jam.find(x => x !== BREAK); if(f) openSong(f, {push:true}); },
+    jBreak(){ if(jam.length && jam[jam.length-1] !== BREAK){ jam.push(BREAK); saveJam(); } },
+    jPrint: printEvening,
+    countT: countIn, metroT: metroToggle, tapT: tapTempo,
+    practiceT(){ st.practice = !st.practice; loopPart = null; drawSheet(true); toast(st.practice ? T('מצב תרגול: לחיצה על שם קטע חוזרת עליו') : T('מצב תרגול כבוי')); },
+    fontT(){ st.readable = !st.readable; LS.set('readable', st.readable); applyTheme(); drawSheet(true); },
+    capoOff(){ capoMap = {...capoMap}; delete capoMap[st.cur]; LS.set('capo', capoMap); drawSheet(true); },
+    singerSave(){ const name = ($('#singerName').value || '').trim().slice(0, 30); if(!name) return toast(T('כתבו שם')); const k = trMap[st.cur] || 0;
+      if(!updateChart(st.cur, {keys: {...(chartOf(st.cur)?.keys || {}), [name]: k}})){ singerMap = {...singerMap, [st.cur]: {...(singerMap[st.cur]||{}), [name]: k}}; LS.set('singers', singerMap); }
+      drawSheet(true); },
+    reqT(){ requestSong(st.cur); },
+    recAdd(){ const path = $('#recPick').value, at = parseDur($('#recAt').value) || (/^\d{1,2}:\d{2}$/.test($('#recAt').value) ? 0 : 0);
+      const tm = ($('#recAt').value.match(/^(\d{1,3}):(\d{2})$/) || []); const secs = tm.length ? +tm[1]*60 + +tm[2] : at;
+      const list = [...(chartOf(st.cur)?.recs || []).filter(r => r.path !== path), {path, t: secs}];
+      if(updateChart(st.cur, {recs: list.slice(-20)})) { drawSheet(true); toast(T('ההקלטה קושרה לשיר')); } },
+    evEdit: openEventDlg, evIcs: downloadIcs, evSave(){ saveEvent(false); }, evClear(){ saveEvent(true); }, evCancel(){ $('#eventDlg').close(); },
     jClear(){ const prev = jam; jam=[]; saveJam(); toast('הסטליסט נוקה', {label:'ביטול', fn(){ jam = prev; saveJam(); }}); },
     jShare: openShare,
     jShuf(){ for(let i=jam.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [jam[i],jam[j]]=[jam[j],jam[i]]; } saveJam(); },
@@ -890,7 +1166,7 @@ document.addEventListener('click', e=>{
     dgT(){ st.diag=!st.diag; drawSheet(true); },
     twoT(){ st.two=!twoOn(); LS.set('two', st.two); drawSheet(true); },
     autoT(){ st.auto=!st.auto; LS.set('auto', st.auto); drawSheet(true); toast(st.auto ? 'בסוף שיר בסטליסט עוברים לשיר הבא' : 'מעבר אוטומטי כבוי'); },
-    darkT(){ st.dark=!st.dark; LS.set('dark', st.dark); applyTheme(); drawSheet(true); },
+
     jamT(){ toggleJam(s); }, edit: openEditor,
     stageT(){ setStage(!st.stage); },
     prevS(){ stepSong(-1); }, nextS(){ stepSong(1); },
@@ -930,6 +1206,11 @@ document.addEventListener('change', e=>{
     toast(sec ? `הגלילה תימשך ${fmtDur(sec)} דקות` : 'הגלילה חזרה למהירות הידנית');
   }
   if(e.target.id==='pedal'){ st.pedal = e.target.value; LS.set('pedal', st.pedal); }
+  if(e.target.id==='showSel'){ st.show = e.target.value; LS.set('show', st.show); drawSheet(true); }
+  if(e.target.id==='namesSel'){ st.names = e.target.value; LS.set('names', st.names); drawSheet(true); }
+  if(e.target.id==='instSel'){ st.inst = e.target.value; LS.set('inst', st.inst); drawSheet(true); }
+  if(e.target.id==='themeSel'){ st.theme = e.target.value; LS.set('theme', st.theme); applyTheme(); drawSheet(true); }
+  if(e.target.id==='bpm') setBpm(e.target.value);
   if(e.target.id==='sort'){ st.sort = e.target.value; LS.set('sort', st.sort); drawList(); }
   if(e.target.id==='srcDoc'){ stopScroll(); st.doc=+e.target.value; st.page=0; drawSource(); }
 });
@@ -991,6 +1272,8 @@ $('#chForm').addEventListener('submit', e=>{ e.preventDefault(); submitChord(); 
 $('#inForm').addEventListener('submit', saveInstr);
 $('#sheet').addEventListener('keydown', e=>{ const r = st.fix && e.key==='Enter' && e.target.closest('.instr'); if(r){ e.preventDefault(); openInstr({edit:+r.dataset.instr}); } });
 $('#sheet').addEventListener('click', e=>{
+  const sec = st.practice && !st.fix && e.target.closest('.txt .sec');
+  if(sec){ loopPart = loopPart === sec.textContent ? null : sec.textContent; document.querySelectorAll('.txt .sec').forEach(x=>x.classList.toggle('loop', x.textContent === loopPart)); toast(loopPart ? T('חוזרים על: ') + loopPart : T('בלי חזרה')); if(loopPart && !st.scrolling) startScroll(); return; }
   if(!st.fix || e.target.closest('button,a,summary')) return;
   if(fixDragged){ fixDragged = false; return; }
   const ir = e.target.closest('.instr'); if(ir) return openInstr({edit:+ir.dataset.instr});
@@ -1056,7 +1339,7 @@ function importBooks(files, overwrite) {
     }
     if (imported.length) {
       if (!LS.set('charts', next)) { $('#importResult').textContent = 'אין מספיק מקום בדפדפן לשמור את הדפים.'; return; }
-      localCharts = next;
+      localCharts = next; imported.forEach(pushShared);
       openSong(imported[0], {push:true});
     }
     $('#importResult').textContent = 'נוספו ' + imported.length + ' דפי נגינה' + (replaced.length ? ` (${replaced.length} החליפו עריכה קודמת)` : '') + '.' +
@@ -1092,6 +1375,8 @@ else openSong(startId, {read: !narrow.matches, noListScroll: true});
 if(hs){ history.replaceState(null, '', location.pathname + location.search); offerSet(hs[1].split(',').filter(Boolean)); }
 recInit();
 liveInit();
+drawEvent();
+$('#evForm').addEventListener('submit', e=>{ e.preventDefault(); saveEvent(false); });
 refreshSources().then(()=>{
   drawList();
   if(hm && byId(hm[1]) && st.cur !== hm[1]) openSong(hm[1]);

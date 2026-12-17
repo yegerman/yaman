@@ -392,6 +392,115 @@
     return { text, report };
   }
 
+  /* ---------- other instruments, number view, capo advice, song map ---------- */
+  /* Chord tones as semitones above the root. */
+  const IVL = { '': [0, 4, 7], m: [0, 3, 7], '7': [0, 4, 7, 10], maj7: [0, 4, 7, 11], m7: [0, 3, 7, 10], sus4: [0, 5, 7], sus2: [0, 2, 7], dim: [0, 3, 6], dim7: [0, 3, 6, 9],
+    aug: [0, 4, 8], '6': [0, 4, 7, 9], m6: [0, 3, 7, 9], '9': [0, 4, 7, 10, 2], m9: [0, 3, 7, 10, 2], add9: [0, 4, 7, 2], '5': [0, 7], m7b5: [0, 3, 6, 10], '7sus4': [0, 5, 7, 10], maj9: [0, 4, 7, 11, 2], '11': [0, 4, 7, 10, 5], '13': [0, 4, 7, 10, 9] };
+  function chordTones(name) {
+    const m = String(name).match(CRE); if (!m) return null;
+    const r = IDX[m[1] + m[2]];
+    let q = m[3]; if (ALIAS[q] != null) q = ALIAS[q];
+    let iv = IVL[q];
+    if (!iv) { const base = q.replace(/\d+$/, '').replace(/^(maj|add|sus)$/, ''); iv = IVL[base] || IVL[/^m(?!aj)/.test(q) ? 'm' : '']; }
+    const bass = m[4] ? IDX[m[4] + m[5]] : r;
+    return { root: r, bass, pcs: [...new Set(iv.map(i => (r + i) % 12))], third: iv.find(i => i === 3 || i === 4) };
+  }
+  /* A playable fingering on any fretted instrument: every string a chord tone, root and third in, small stretch. */
+  function voicing(name, tuning) {
+    const ct = chordTones(name); if (!ct) return null;
+    const n = tuning.length, frets = [];
+    let best = null;
+    const rec = (i) => {
+      if (i === n) {
+        const pcs = frets.map((f, k) => (tuning[k] + f) % 12);
+        if (!pcs.includes(ct.root)) return;
+        if (ct.third != null && !pcs.includes((ct.root + ct.third) % 12)) return;
+        const pressed = frets.filter(f => f > 0), span = pressed.length ? Math.max(...pressed) - Math.min(...pressed) : 0;
+        if (span > 3) return;
+        const cover = new Set(pcs).size, score = cover * 10 - Math.max(0, ...frets) * 3 - pressed.length + (pcs[0] === ct.bass ? 2 : 0);
+        if (!best || score > best.score) best = { score, f: frets.slice() };
+        return;
+      }
+      for (let f = 0; f <= 5; f++) { if (ct.pcs.includes((tuning[i] + f) % 12)) { frets[i] = f; rec(i + 1); } }
+    };
+    rec(0);
+    return best ? { f: best.f, barre: 0 } : null;
+  }
+  const UKE = [67, 60, 64, 69];
+  /* A diagram for one instrument: 'guitar', 'left' (left-handed guitar), 'uke' or 'piano'. */
+  function boxFor(name, inst) {
+    if (!inst || inst === 'guitar') return box(name);
+    if (inst === 'piano') return pianoBox(name);
+    const sh = inst === 'uke' ? voicing(name, UKE) : shape(name);
+    if (!sh) return '';
+    const f = inst === 'left' ? sh.f.slice().reverse() : sh.f, n = f.length;
+    const pos = f.filter(v => v > 0), mx = Math.max(0, ...pos), mn = pos.length ? Math.min(...pos) : 1, b = mx <= 4 ? 1 : mn;
+    const W = 64, gap = (W - 18) / (n - 1), X = i => 9 + i * gap, Y = r => 16 + r * 12;
+    let g = '';
+    for (let i = 0; i < n; i++) g += `<line x1="${X(i)}" y1="${Y(0)}" x2="${X(i)}" y2="${Y(5)}" stroke-width="1"/>`;
+    for (let r = 0; r <= 5; r++) g += `<line x1="${X(0)}" y1="${Y(r)}" x2="${X(n - 1)}" y2="${Y(r)}" stroke-width="${r === 0 && b === 1 ? 3 : 1}"/>`;
+    if (b > 1) g += `<text x="${inst === 'left' ? 0 : X(n - 1) + 4}" y="${Y(0) + 9}">${b}</text>`;
+    f.forEach((v, i) => {
+      if (v < 0) g += `<text x="${X(i) - 2.6}" y="${Y(0) - 4}">x</text>`;
+      else if (v === 0) g += `<text x="${X(i) - 2.6}" y="${Y(0) - 4}">o</text>`;
+      else if (v - b < 5) g += `<circle cx="${X(i)}" cy="${Y(v - b) + 6}" r="3.7"/>`;
+    });
+    return `<button class="dg" data-sound="${esc(name)}" aria-label="${esc(name)}, השמעה">${esc(name)}<svg viewBox="0 0 64 80" aria-hidden="true">${g}</svg></button>`;
+  }
+  function pianoBox(name) {
+    const ct = chordTones(name); if (!ct) return '';
+    const on = new Set(), notes = [];
+    let p = ct.bass; notes.push(p);
+    for (const pc of ct.pcs) { if (pc === ct.bass && notes.length === 1) continue; let q = pc; while (q <= notes[notes.length - 1]) q += 12; notes.push(q); }
+    const lo = notes[0] - (notes[0] % 12), seen = notes.map(x => x - lo);
+    seen.forEach(x => on.add(x));
+    const whites = [0, 2, 4, 5, 7, 9, 11], blacks = [1, 3, 6, 8, 10];
+    let g = '';
+    for (let o = 0; o < 2; o++) whites.forEach((w, i) => { const x = 2 + (o * 7 + i) * 4.3, hit = on.has(o * 12 + w); g += `<rect x="${x}" y="8" width="4.1" height="34" class="${hit ? 'on' : 'w'}"/>`; });
+    for (let o = 0; o < 2; o++) blacks.forEach(bk => { const wi = whites.indexOf(bk - 1), x = 2 + (o * 7 + wi) * 4.3 + 2.9, hit = on.has(o * 12 + bk); g += `<rect x="${x}" y="8" width="2.7" height="21" class="${hit ? 'on' : 'k'}"/>`; });
+    return `<button class="dg piano" data-sound="${esc(name)}" aria-label="${esc(name)}, השמעה">${esc(name)}<svg viewBox="0 0 64 48" aria-hidden="true">${g}</svg></button>`;
+  }
+  /* Roman numerals relative to the key: "Am" in C is vi, "G/B" is V/vii. */
+  const ROMAN = ['I', 'bII', 'II', 'bIII', 'III', 'IV', '#IV', 'V', 'bVI', 'VI', 'bVII', 'VII'];
+  function toNumeral(chord, key) {
+    const m = String(chord).match(CRE), k = String(key || '').match(/^([A-G][#b]?)(m?)/);
+    if (!m || !k) return chord;
+    const t = IDX[k[1]], deg = (IDX[m[1] + m[2]] - t + 12) % 12, minor = /^m(?!aj)/.test(m[3]) || /^(dim|°|ø)/.test(m[3]);
+    const RM = k[2] ? ['I', 'bII', 'II', 'III', '#III', 'IV', '#IV', 'V', 'VI', '#VI', 'VII', '#VII'] : ROMAN;
+    let r = RM[deg]; if (minor) r = r.toLowerCase();
+    const rest = m[3].replace(/^m(?!aj)/, '').replace(/^min/, '');
+    let out = r + rest;
+    if (m[4]) { const bd = (IDX[m[4] + m[5]] - t + 12) % 12; out += '/' + RM[bd]; }
+    return out;
+  }
+  /* The note a bass player plays: the slash bass, or the root. */
+  const bassNote = c => { const m = String(c).match(CRE); return m ? (m[4] ? m[4] + m[5] : m[1] + m[2]) : c; };
+  /* Which capo puts the most chords into easy open shapes. */
+  function capoAdvice(chords) {
+    const list = [...new Set(chords.filter(isChord))];
+    if (!list.length) return null;
+    const easy = c => { const m = c.match(CRE); let q = m[3]; if (ALIAS[q] != null) q = ALIAS[q]; return !m[4] && (OPEN[SH[IDX[m[1] + m[2]]] + q] || OPEN[FL[IDX[m[1] + m[2]]] + q]); };
+    let best = null;
+    for (let capo = 0; capo <= 7; capo++) {
+      const shapes = list.map(c => tp(c, -capo, SH)), score = shapes.filter(easy).length;
+      if (!best || score > best.score) best = { capo, score, shapes };
+    }
+    const now = list.filter(easy).length;
+    return best.capo && best.score > now ? { capo: best.capo, easy: best.score, of: list.length, shapes: best.shapes, now } : null;
+  }
+  /* The song's form in one line: "פתיחה → בית → פזמון ×2 → גשר". */
+  function songMap(text) {
+    const names = [];
+    for (const line of String(text || '').replace(/\r/g, '').split('\n')) { const sec = section(line); if (sec) names.push(sec.replace(/\s*\d+$/, '')); }
+    if (names.length < 2) return '';
+    const out = [];
+    for (const n of names) { const last = out[out.length - 1]; if (last && last.n === n) last.x++; else out.push({ n, x: 1 }); }
+    return out.map(o => o.x > 1 ? `${o.n} ×${o.x}` : o.n).join(' → ');
+  }
+  /* How hard a chart is: its distinct chords. */
+  const chartChords = text => [...new Set([...String(text || '').matchAll(/\[([^\]]+)\]/g)].map(x => x[1].trim()).concat(
+    String(text || '').split('\n').filter(l => chordLine(l) && !/\[/.test(l)).flatMap(l => l.split(/[\s|()]+/)).filter(Boolean)).filter(isChord))];
+
   /* Search key: lower case, no niqqud, one form of geresh/gershayim, no punctuation. */
   function norm(s) {
     return String(s ?? '').toLowerCase().normalize('NFC')
@@ -400,7 +509,7 @@
       .replace(/['"()?.,!\-–־]/g, '').replace(/\s+/g, ' ').trim();
   }
 
-  const api = { esc, SH, FL, MX, IDX, CRE, isChord, names, tp, detectKey, shape, box, section, chordLine, chordSpans, barsHtml, render, splitLine, joinLine, barRow, parseSongbook, toChordPro, norm, partKind, lyricStanzas, mergeLyrics };
+  const api = { esc, SH, FL, MX, IDX, CRE, isChord, names, tp, detectKey, shape, box, section, chordLine, chordSpans, barsHtml, render, splitLine, joinLine, barRow, parseSongbook, toChordPro, norm, partKind, lyricStanzas, mergeLyrics, chordTones, voicing, boxFor, toNumeral, bassNote, capoAdvice, songMap, chartChords };
   root.Chords = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

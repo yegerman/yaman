@@ -291,3 +291,65 @@ dialog.wide {width:min(1100px,96vw)}
 .liveOpts {border:1px solid var(--line); border-radius:8px; padding:10px 14px; display:grid; gap:8px; margin:0}
 .liveOpts legend {padding:0 4px; font-weight:700}
 @media(max-width:600px){.tb.live #liveLbl {max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}}
+
+/* ---------- band features ---------- */
+.event {margin-bottom:12px; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:var(--panel); display:grid; gap:4px; font-size:.9rem}
+.event .evhead {display:flex; justify-content:space-between; align-items:center}
+.event .evwhen {font-weight:700}
+.evrsvp {display:flex; flex-wrap:wrap; gap:5px; margin-top:4px}
+.linkbtn {border:0; background:none; color:var(--accent); text-decoration:underline; text-underline-offset:3px; padding:4px 0; font:inherit; cursor:pointer}
+.row.brk {min-height:40px; background:var(--panel); justify-content:space-between}
+.row.brk .brkl {flex:1; padding:0 10px; font-weight:700; color:var(--accent); font-size:.875rem}
+.row.req .mv {font-weight:700}
+.logday {list-style:none; border-bottom:1px solid var(--line); padding:6px 8px; font-size:.875rem}
+.logday summary {cursor:pointer}
+.logday p {margin:6px 0 2px}
+.songmap {margin-top:6px; font-size:.85rem; color:#f3e6d3}
+.settingsbox .sect {display:grid; gap:6px; border-top:1px solid var(--line); padding-top:8px}
+.settingsbox .chips {margin:0}
+.bpmrow {display:flex; gap:6px; align-items:center}
+.bpmrow input {width:80px}.bpmrow select {max-width:150px}
+.reclink {font-size:.85rem}
+.beat {display:inline-block; width:9px; height:9px; border-radius:50%; background:#8a7a68; margin-inline-end:7px; vertical-align:1px}
+.beat.hit {animation:beat .18s ease-out}.beat.one.hit {background:#e5533d}
+@keyframes beat {from {transform:scale(1.9); background:#e5533d}}
+.beatflash {position:fixed; inset:0; display:grid; place-items:center; pointer-events:none; z-index:9; font:800 clamp(120px,30vw,320px)/1 Arial,sans-serif; color:#903e27; opacity:0}
+.beatflash.show {animation:flashnum .5s ease-out}
+@keyframes flashnum {from {opacity:.85} to {opacity:0}}
+@media (prefers-reduced-motion:reduce){.beat.hit,.beatflash.show {animation:none}.beatflash.show {opacity:.6}}
+/* what the sheet shows */
+.txt.show-lyrics .ch,.txt.show-lyrics .cl,.txt.show-lyrics .bars {display:none}
+.txt.show-lyrics .cp {vertical-align:baseline}
+.txt.show-chords .cp > span:not(.ch) {font-size:0}
+.txt.show-chords .cp > .ch {font-size:1em}
+.txt.show-chords .pair .ly,.txt.show-chords > .ly:not(:has(.ch)) {display:none}
+/* practice */
+.txt.practice > .now {background:#ecc58844; border-radius:6px; box-shadow:0 0 0 6px #ecc58844}
+.txt.practice .sec {cursor:pointer}.txt.practice .sec.loop {color:#e5533d}
+.txt.practice .sec::before {content:'⟲'; font-weight:400; opacity:.5}
+/* piano diagrams */
+.dg.piano svg {width:64px; height:48px}
+.dg.piano rect.w {fill:#fff; stroke:#423d39; stroke-width:.5}.dg.piano rect.k {fill:#423d39}.dg.piano rect.on {fill:#903e27; stroke:#423d39; stroke-width:.5}
+/* high-contrast stage theme and a reading-friendly font */
+body.contrast {--ink:#fff; --muted:#e6e6e6; --paper:#000; --panel:#111; --line:#666; --accent:#ffd400; color:#fff; background:#000}
+body.contrast .side,body.contrast .bar,body.contrast .yr {background:#000}
+body.contrast .ch {color:#ffd400}body.contrast .sec {color:#7fd1ff}
+body.contrast .txt {font-weight:600}
+body.contrast .dg line {stroke:#fff}body.contrast .dg circle,body.contrast .dg rect {fill:#fff}
+body.contrast .chip,body.contrast .btn,body.contrast .grp,body.contrast .tab {border-color:#888}
+body.readable .txt,body.readable .side {font-family:Verdana,Tahoma,"Arial Hebrew",sans-serif; letter-spacing:.01em; word-spacing:.08em}
+/* printing the evening */
+.printarea {display:none}
+@media print {
+  body.printing > *:not(#printArea) {display:none !important}
+  body.printing #printArea {display:block !important; color:#000; font-size:12pt}
+  #printArea table {width:100%; border-collapse:collapse; margin-bottom:18pt}
+  #printArea th,#printArea td {border:1px solid #888; padding:4pt 6pt; text-align:start}
+  #printArea .pbrk td {font-weight:700; background:#eee}
+  #printArea .psong {break-before:page}
+  #printArea .psong h2 small {font-weight:400; color:#444}
+  #printArea .txt {font-size:13pt}
+}
+/* the settings menu scrolls on its own when it is taller than the screen */
+.settingsbox {max-height:calc(100dvh - 150px); overflow:auto; overscroll-behavior:contain}
+@media (max-width:820px){.settingsbox {max-height:calc(100dvh - 120px)}}

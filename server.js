@@ -71,7 +71,7 @@ function handleLive(req, res, url) {
   if (url.pathname === '/live/events' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.write('retry: 3000\n\n');
-    listeners.add(res); broadcast();
+    listeners.add(res); res.write(`event: band\ndata: ${JSON.stringify(bandView())}\n\n`); broadcast();
     req.on('close', () => { listeners.delete(res); broadcast(); });
     return;
   }
@@ -88,6 +88,7 @@ function handleLive(req, res, url) {
       live.song = v.song == null ? null : String(v.song);
       live.set = Array.isArray(v.set) ? v.set.map(String).filter(x => SONG_ID.test(x)).slice(0, 200) : [];
       live.leader = leader; live.at = now;
+      if (live.song) logSong(live.song);
       broadcast();
       res.writeHead(204); res.end();
     });
@@ -95,11 +96,88 @@ function handleLive(req, res, url) {
   }
   res.writeHead(404); res.end();
 }
-const route = (req, res, url) => (url.pathname.startsWith('/live/') ? handleLive(req, res, url) : serveFile(req, res, url.pathname));
+/* ---------- band data: shared charts, requests, the jam log and the next jam ----------
+   Kept in one JSON file outside the app folder, so deploys don't erase it. */
+const os = require('node:os');
+const DATA_DIR = process.env.DATA_DIR || path.join(os.homedir(), 'jamroom-data');
+const DATA_FILE = path.join(DATA_DIR, 'band.json');
+let band = { charts: {}, requests: [], log: {}, event: null, rsvp: {} };
+try { band = { ...band, ...JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')) }; } catch { /* first run */ }
+let saveTimer = 0;
+function saveBand() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.writeFileSync(DATA_FILE + '.tmp', JSON.stringify(band));
+      fs.renameSync(DATA_FILE + '.tmp', DATA_FILE);
+    } catch (e) { console.error('band data not saved:', e.message); }
+  }, 300);
+}
+const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: process.env.TZ || 'Asia/Jerusalem' });
+function bandView() {
+  const days = Object.keys(band.log).sort().slice(-30), log = {};
+  for (const d of days) log[d] = band.log[d];
+  return { charts: band.charts, requests: band.requests, log, event: band.event, rsvp: Object.values(band.rsvp) };
+}
+function sendBand() { const msg = `event: band\ndata: ${JSON.stringify(bandView())}\n\n`; for (const c of listeners) c.write(msg); }
+const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+function cleanChart(v) {
+  if (!v || typeof v !== 'object' || typeof v.t !== 'string' || v.t.length > 60000) return null;
+  const keys = {};
+  if (v.keys && typeof v.keys === 'object') for (const [k, n] of Object.entries(v.keys).slice(0, 12)) if (Number.isInteger(n) && Math.abs(n) <= 11) keys[str(k, 30)] = n;
+  const recs = Array.isArray(v.recs) ? v.recs.slice(0, 20).filter(r => r && typeof r.path === 'string').map(r => ({ path: str(r.path, 300), t: Math.max(0, Math.min(36000, +r.t || 0)) })) : [];
+  return { t: v.t, k: str(v.k, 8), capo: Math.max(0, Math.min(11, +v.capo || 0)), note: str(v.note, 160), roles: str(v.roles, 200),
+    bpm: Math.max(0, Math.min(300, +v.bpm || 0)), keys, recs, by: str(v.by, 30), at: Date.now() };
+}
+function readJson(req, max, cb) {
+  let body = '';
+  req.on('data', d => { body += d; if (body.length > max) req.destroy(); });
+  req.on('end', () => { let v; try { v = JSON.parse(body || '{}'); } catch { v = undefined; } cb(v); });
+}
+function handleApi(req, res, url) {
+  const ok = (code, v) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(v === undefined ? '' : JSON.stringify(v)); };
+  const parts = url.pathname.split('/').filter(Boolean); /* api, kind, id, action */
+  const [, kind, id, action] = parts;
+  if (id != null && !SONG_ID.test(id)) return ok(400, { error: 'bad id' });
+  if (kind === 'band' && req.method === 'GET') return ok(200, bandView());
+  if (kind === 'charts' && id && req.method === 'PUT') return readJson(req, 90000, v => {
+    const c = cleanChart(v); if (!c) return ok(400, { error: 'bad chart' });
+    band.charts[id] = c; saveBand(); sendBand(); ok(200, c);
+  });
+  if (kind === 'charts' && id && req.method === 'DELETE') { delete band.charts[id]; saveBand(); sendBand(); return ok(204); }
+  if (kind === 'requests') {
+    if (req.method === 'POST' && !id) return readJson(req, 2000, v => {
+      if (!v || !SONG_ID.test(String(v.song || ''))) return ok(400, { error: 'bad song' });
+      let r = band.requests.find(x => x.song === v.song);
+      if (!r) { if (band.requests.length >= 100) band.requests.shift(); r = { song: v.song, by: str(v.name, 30), votes: 0, at: Date.now() }; band.requests.push(r); }
+      r.votes++; saveBand(); sendBand(); ok(200, r);
+    });
+    if (req.method === 'DELETE' && id) { band.requests = band.requests.filter(x => x.song !== id); saveBand(); sendBand(); return ok(204); }
+    if (req.method === 'DELETE' && !id) { band.requests = []; saveBand(); sendBand(); return ok(204); }
+  }
+  if (kind === 'event' && req.method === 'PUT') return readJson(req, 2000, v => {
+    if (!v || (v.when && isNaN(Date.parse(v.when)))) return ok(400, { error: 'bad event' });
+    band.event = v.when ? { when: str(v.when, 30), where: str(v.where, 80), note: str(v.note, 200), by: str(v.by, 30) } : null;
+    if (!band.event) band.rsvp = {};
+    saveBand(); sendBand(); ok(200, band.event);
+  });
+  if (kind === 'rsvp' && req.method === 'POST') return readJson(req, 1000, v => {
+    if (!v || !SONG_ID.test(String(v.id || '')) || !['yes', 'maybe', 'no'].includes(v.answer)) return ok(400, { error: 'bad rsvp' });
+    band.rsvp[v.id] = { name: str(v.name, 30) || '?', answer: v.answer, at: Date.now() }; saveBand(); sendBand(); ok(200, band.rsvp[v.id]);
+  });
+  return ok(404, { error: 'not found' });
+}
+/* Every song the leader opens goes into today's jam log. */
+function logSong(song) {
+  const d = today(); const list = band.log[d] || (band.log[d] = []);
+  if (!list.includes(song)) { list.push(song); saveBand(); }
+}
+const route = (req, res, url) => (url.pathname.startsWith('/live/') ? handleLive(req, res, url) : url.pathname.startsWith('/api/') ? handleApi(req, res, url) : serveFile(req, res, url.pathname));
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://local');
-  if (req.method !== 'GET' && req.method !== 'HEAD' && !(req.method === 'POST' && (url.pathname === '/__login' || url.pathname === '/live/state'))) {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && !(req.method === 'POST' && (url.pathname === '/__login' || url.pathname === '/live/state')) && !url.pathname.startsWith('/api/')) {
     res.writeHead(405); return res.end();
   }
   /* No password set: stay closed rather than publish the charts. ALLOW_OPEN=1 opens it on purpose. */

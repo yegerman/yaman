@@ -20,6 +20,7 @@ function loadImport(charts = {}) {
     ],
     norm: s => s.toLowerCase().trim(),
     parseSongbook: Chords.parseSongbook,
+    pushShared: () => {},
     LS: { set: (k, v) => { calls.writes.push(['jb-' + k, JSON.parse(JSON.stringify(v))]); return true; } },
     openSong: id => calls.opened.push(id),
     $: () => calls.status
@@ -135,10 +136,10 @@ test('failed chart save keeps the editor open and preserves the previous chart',
   const previous = {a:{t:'Existing chart'}};
   const fields = {
     '#edText':{value:'Replacement chart'}, '#edKey':{value:'Am'},
-    '#edCapo':{value:'0'}, '#edNote':{value:''}, '#ed':{close(){ throw new Error('Must stay open'); }}
+    '#edCapo':{value:'0'}, '#edNote':{value:''}, '#edRoles':{value:''}, '#ed':{close(){ throw new Error('Must stay open'); }}
   };
   const sandbox = appSection('function saveChart', 'function resetChart', {
-    st:{cur:'a'}, localCharts:previous, $:key=>fields[key],
+    st:{cur:'a'}, localCharts:previous, $:key=>fields[key], chartOf:id=>previous[id], by:()=>'', pushShared(){}, bandOn:false,
     LS:{set:()=>false}, toast(){throw new Error('Must not report success');}
   });
   await sandbox.saveChart({preventDefault(){}});
