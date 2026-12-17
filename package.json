@@ -1,0 +1,12 @@
+{
+  "name": "yaman",
+  "private": true,
+  "description": "The band's rehearsal songbook (חדר הג׳אם)",
+  "main": "server.js",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/*.cjs",
+    "deploy:cloudflare": "npx wrangler deploy"
+  }
+}
