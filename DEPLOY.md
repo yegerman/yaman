@@ -8,7 +8,23 @@ Why not GitHub Pages: on a free GitHub plan, Pages only serves public repositori
 Cloudflare Pages can deploy from a private repository and run the small password
 check in `functions/_middleware.js`.
 
-## 1. Set up Cloudflare Pages (about 10 minutes)
+## 1. Set up Cloudflare (about 10 minutes)
+
+Newer Cloudflare accounts create a **Worker** from Git (this repo has `wrangler.jsonc`
+and `worker.js` for that). Older ones create a **Pages** project (it uses
+`functions/_middleware.js`). Both run the same password check.
+
+### Worker (Create application → From Git repository)
+
+1. **Workers & Pages → Create application → From Git repository**, connect GitHub
+   and pick `yegerman/yaman`.
+2. Project name `yaman`, production branch `main`, build command empty,
+   deploy command `npx wrangler deploy`. Deploy.
+3. **Settings → Variables and Secrets → Add**: type **Secret**, name
+   `SITE_PASSWORD`, value the band password. Deploy again (or push any change).
+4. **Settings → Domains & Routes → Add → Custom domain**: `yaman.likethepros.ai`.
+
+### Pages (older accounts)
 
 1. Create a free account at dash.cloudflare.com.
 2. Go to **Workers & Pages → Create → Pages → Connect to Git**, allow access to
