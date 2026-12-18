@@ -177,7 +177,7 @@
   const isTab = line => { const m = line.match(TAB); return !!m && (m[2].match(/-/g) || []).length >= 6; };
   function tabLine(line) {
     const m = line.match(TAB), name = m[1] || m[3] || '';
-    return name + '|' + m[2].replace(/\s+/g, '').replace(/\|+$/, '') + '|';
+    return name + '|' + m[2].trim().replace(/\|+$/, '') + '|';
   }
   /* Renders a chart to HTML. fix, when given, supplies the chord-fixing markup:
      {line(i, line, used), ins(i), instr(i, rowHtml)}. */
@@ -206,7 +206,7 @@
       }
       if (chordLine(line)) {
         const nx = L[i + 1];
-        if (nx && nx.trim() && section(nx) === null && !chordLine(nx) && !/\[[^\]]+\]/.test(nx)) {
+        if (nx && nx.trim() && section(nx) === null && !chordLine(nx) && !isTab(nx) && !/\[[^\]]+\]/.test(nx)) {
           out.push(`<div class="pairs"><div class="pair"><div class="cl">${chordSpans(line, n, nm, used)}</div><div class="ly">${esc(nx)}</div></div></div>`); i++;
         } else {
           const row = line.includes('|') ? barsHtml(line, n, nm, used) : `<div class="cl" dir="ltr">${chordSpans(line, n, nm, used)}</div>`;

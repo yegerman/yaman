@@ -260,7 +260,7 @@ body.stage .body {max-width:none; padding-inline:clamp(16px,4vw,72px)}
 .bad.src {background:#1f1b28; color:#c9b5ec}
 .add,.mv {color:#a2a2a8}.add.in {color:var(--ink)}.jnum {color:var(--muted)}
 .row.tape .add.in {color:var(--muted)}.row.tape .add.in:hover {color:#ff8a70}
-.grp button:hover,.btn:not(.setbtn):not(.on):not(.scrollbtn):not(.red):hover,summary:hover {background:var(--raise)}
+.grp button:not([aria-pressed=true]):hover,.btn:not(.setbtn):not(.on):not(.scrollbtn):not(.red):hover,summary:hover {background:var(--raise)}
 .scrollbtn,.btn.red {background:var(--accent); color:var(--accent-ink); border-color:var(--accent)}
 .btn.red:hover,.scrollbtn:hover {background:#ffe164; border-color:#ffe164}
 .bar {background:var(--paper); border-color:#222225}
@@ -399,3 +399,4 @@ body.dark dialog .dlg input,body.dark dialog .dlg textarea,body.dark dialog .dlg
   .body {padding:0; max-width:none}
   .txt {font-size:14pt !important}.ch {color:#000}
 }
+.row.tape .open:focus-visible,.next:focus-visible {clip-path:none; outline-offset:3px}

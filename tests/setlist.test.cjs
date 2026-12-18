@@ -46,3 +46,21 @@ test('records tonight once per song and keeps recent evenings only', () => {
   assert.equal(h.length, 12);
   assert.deepEqual(h[h.length - 1], { d: '2026-04-14', ids: ['h1'] });
 });
+
+test('resting familiar songs do not turn the evening into new songs', () => {
+  const songs = catalog().map(s => Object.assign({}, s, { plays: 1 })), played = songs.slice(0, 40).map(s => s.id);
+  const hist = [{ d: '2026-04-08', ids: played }, { d: '2026-04-15', ids: played }];
+  for (const seed of [2, 4, 6]) {
+    const r = S.plan(songs, { hist, today: '2026-04-16', rand: seeded(seed) });
+    const quota = Math.max(1, Math.round(r.ids.length * 0.15)) + 1;
+    assert.ok(r.mix.fresh <= quota, `seed ${seed}: ${JSON.stringify(r.mix)} of ${r.ids.length}`);
+  }
+});
+
+test('long songs do not push the evening far past three hours', () => {
+  const songs = catalog(), long = new Set(songs.filter((s, i) => i % 3 === 0).map(s => s.id));
+  for (const seed of [1, 3, 5, 7]) {
+    const r = S.plan(songs, { rand: seeded(seed), durOf: id => (long.has(id) ? 1200 : 0) });
+    assert.ok(Math.abs(r.seconds - 180 * 60) <= 10 * 60, `seed ${seed}: ${Math.round(r.seconds / 60)} min`);
+  }
+});
