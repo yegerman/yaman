@@ -343,7 +343,7 @@ dialog::backdrop {background:#000000b8}
 .cp>.ch {padding-inline-end:.4em}
 .fixln .cp>.ch {padding-inline-end:5px}
 .ch.alt {font-weight:600; opacity:.8}
-.count-badge:not(:empty) {display:inline-block; min-width:1.5em; margin-inline-start:4px; padding:0 5px; border-radius:9px; background:var(--accent); color:#fff; font-size:.75rem; line-height:1.5}
+.count-badge:not(:empty) {display:inline-block; min-width:1.5em; margin-inline-start:4px; padding:0 5px; border-radius:9px; background:var(--accent); color:var(--accent-ink); font-size:.75rem; line-height:1.5}
 .tab {white-space:nowrap; padding-inline:6px}
 .panel {display:flex; flex-direction:column; min-height:0; flex:1}
 .sortbox {display:flex; align-items:center; gap:8px; font-size:.875rem; color:var(--muted)}
