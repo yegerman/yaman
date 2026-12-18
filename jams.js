@@ -5,7 +5,8 @@
   const AUDIO = /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|mpeg|mp4|webm)$/i;
 
   const isAudio = name => AUDIO.test(name) && !/^\./.test(name);
-  const stripExt = name => name.replace(AUDIO, '');
+  /* "x.mp3.mpeg" loses both extensions. */
+  const stripExt = name => { let n = name, p; do { p = n; n = n.replace(AUDIO, ''); } while (n !== p && n); return (n || name).replace(/ \(small\)$/i, ''); };
 
   /* Reads a day.month[.year] date from a jam name such as "14.9.18 א",
      "ג'אם 12.9.19", "26-27.12.25 טיול" or "6.6". A year of two digits is 20xx.
