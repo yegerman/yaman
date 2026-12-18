@@ -67,14 +67,15 @@ function parseDur(v){
   return (m[2]===undefined || +m[2]<60) && sec>=20 && sec<=1800 ? sec : 0;
 }
 const narrow = matchMedia('(max-width:820px)');
-const wide = matchMedia('(min-width:1500px)');
 /* Tablets and phones get the one-row song bar, with the rest under "עוד". */
 const compactQ = matchMedia('(max-width:1180px)');
 let st = {tab:'lib', q:'', f:'all', sort:LS.get('sort','ready'), cur:null, fs:LS.get('fs2', matchMedia('(max-width:700px)').matches ? 22 : 30), stage:false,
   two:LS.get('two', null), diag:true, scrolling:false, dark:LS.get('dark', false), pedal:LS.get('pedal','page'), auto:LS.get('auto', false),
   theme:LS.get('theme', LS.get('dark', false) ? 'dark' : 'light'), readable:LS.get('readable', false), show:LS.get('show','all'), names:LS.get('names','names'), inst:LS.get('inst','guitar'), practice:false,
   view:LS.get('view','source'), doc:0, page:0, zoom:1};
-const twoOn = () => st.two == null ? (wide.matches || (st.stage && !narrow.matches)) : st.two;
+/* One column unless someone turns two on: auto-scroll moves both columns together,
+   so the second column's start goes past before anyone reaches it. */
+const twoOn = () => !!st.two;
 
 /* Songs and page images from a local source package (IndexedDB, see sources.js). */
 let pkgSongs = [];
@@ -1327,7 +1328,6 @@ document.addEventListener('change', e=>{
 document.addEventListener('fullscreenchange', ()=>{ if(!document.fullscreenElement && st.stage) setStage(false); });
 narrow.addEventListener('change', ()=>{ if(st.cur){ stopScroll(); drawSheet(true); } });
 compactQ.addEventListener('change', ()=>{ if(st.cur) drawSheet(true); });
-wide.addEventListener('change', ()=>{ if(st.cur && st.two == null) drawSheet(true); });
 $('#ed').addEventListener('cancel', e=>{ e.preventDefault(); closeEditor(); });
 
 /* Tabs: arrow keys move between them, forward in the reading direction. */
@@ -1747,8 +1747,8 @@ refreshSources().then(()=>{
 if('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')){
   window.addEventListener('load', ()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
 }
-})();
 /* A tap outside the song list closes it again. */
 document.addEventListener('pointerdown', e=>{
   if(document.body.classList.contains('picking') && !e.target.closest('#side,#pickT,dialog,.toast')) setPicking(false);
 }, true);
+})();
