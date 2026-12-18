@@ -7,6 +7,15 @@
         "rule": "overused-font",
         "value": "arial",
         "createdAt": "2026-12-05T22:25:13.380Z"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "about.html"
+        ],
+        "createdAt": "2026-12-18T12:33:02.935Z",
+        "reason": "Claude triage: flagged lines are <video> elements whose only text is the fallback link, never rendered when video plays; video has no padding by design"
       }
     ]
   }
