@@ -292,7 +292,8 @@ function visible(){
 /* one stroke icon set, 1em, drawn in the text colour */
 const ICON = Object.fromEntries(Object.entries({
   up:'<path d="M6 15l6-6 6 6"/>', down:'<path d="M6 9l6 6 6-6"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
-  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>', plus:'<path d="M12 5v14M5 12h14"/>'
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>', plus:'<path d="M12 5v14M5 12h14"/>',
+  expand:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', shrink:'<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'
 }).map(([k,d])=>[k,`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`]));
 /* i: the row's place in the setlist (for moving it); num: the song's number when breaks sit between songs. */
 function rowHtml(s, i, num){
@@ -379,21 +380,17 @@ function drawSheet(keepScroll){
   el.innerHTML = `
     <div class="head">
       <button class="back" id="back">ספריית שירים</button>
-      <div class="songline"><div class="ttl"><h1 dir="auto" lang="${lang}">${esc(s.title)}</h1><div class="by" lang="${lang}">${esc(s.artist)}</div></div>
+      <div class="songline"><div class="ttl"><h1 dir="auto" lang="${lang}">${esc(s.title)}</h1><div class="by" lang="${lang}">${esc(s.artist)}</div><div class="songinfo"><span class="chartkind">${credit}</span>${key && view!=='source'?`<span>${hasSrc?'סולם דף האקורדים':'סולם'} <b dir="ltr">${esc(key)}</b>${guessed&&!n?' <small>(משוער)</small>':''}</span>`:''}${capoAll && view!=='source'?`<span>קאפו ${capoAll}</span>`:''}${bpmOf(s.id)?`<span>${bpmOf(s.id)} BPM</span>`:''}${c?.note?`<span class="songnote">${esc(c.note)}</span>`:''}${c?.roles?`<span class="songnote">${esc(c.roles)}</span>`:''}${map && view!=='source' ? `<span class="songmap" dir="auto">${esc(map)}</span>` : ''}</div></div>
       <button id="jamT" class="btn setbtn">${ji>=0?ICON.check+' בסטליסט':ICON.plus+' לסטליסט'}</button></div>${(()=>{ const nx = ji>=0 ? jam.slice(ji+1).find(x => x !== BREAK) : null; return nx && byId(nx) ? `<button class="next" data-open="${esc(nx)}"><span>הבא</span><b dir="auto">${esc(byId(nx).title)}</b></button>` : ''; })()}
-      <div class="songinfo"><span class="chartkind">${credit}</span>${key && view!=='source'?`<span>${hasSrc?'סולם דף האקורדים':'סולם'} <b dir="ltr">${esc(key)}</b>${guessed&&!n?' <small>(משוער)</small>':''}</span>`:''}${capoAll && view!=='source'?`<span>קאפו ${capoAll}</span>`:''}${bpmOf(s.id)?`<span>${bpmOf(s.id)} BPM</span>`:''}${c?.note?`<span class="songnote">${esc(c.note)}</span>`:''}${c?.roles?`<span class="songnote">${esc(c.roles)}</span>`:''}</div>${map && view!=='source' ? `<div class="songmap" dir="auto">${esc(map)}</div>` : ''}
     </div>
     <div class="bar"><div class="ctl">${seg}
       <div class="grp" ${view==='source'?'hidden':''}><button id="trD">${ico('−','חצי טון למטה')}</button><span class="v" id="trV">${n?'סולם '+esc(key||n):'סולם מקורי'}</span><button id="trU">${ico('+','חצי טון למעלה')}</button></div>
-      <button id="countT" class="btn" ${bpmOf(s.id)?'':'disabled'} title="${bpmOf(s.id)?'':'קובעים קצב (BPM) בתפריט'}">ספירה</button><button id="metroT" class="btn ${metro.on?'on':''}" aria-pressed="${metro.on}" ${bpmOf(s.id)?'':'disabled'}><span class="beat" aria-hidden="true"></span>מטרונום</button>
       <button id="scr" class="btn scrollbtn" aria-pressed="${st.scrolling}">${st.scrolling?'עצירה':'גלילה'}</button>
       <div class="grp spdgrp"><button id="spD" ${durMap[s.id]?'disabled':''}>${ico('−','גלילה איטית יותר')}</button><span class="v" id="spV">${speedLabel(s.id)}</span><button id="spU" ${durMap[s.id]?'disabled':''}>${ico('+','גלילה מהירה יותר')}</button></div>
       ${compact ? '' : fsGrp}
-      <button id="filmT" class="btn">סרט</button>
-      <button id="stageT" class="btn ${st.stage?'on':''}" aria-pressed="${st.stage}">${st.stage?'יציאה ממסך מלא':'מסך מלא'}</button>
-      ${compact ? '' : fixBtn + editBtn}
-      <details class="settings" ${showSettings?'open':''}><summary>${compact?'עוד':'תצוגה'}</summary><div class="settingsbox">
-      ${compact ? `<div class="full row2">${fsGrp}${fixBtn}${editBtn}</div>` : ''}
+      <button id="stageT" class="btn stagebtn ${st.stage?'on':''}" aria-pressed="${st.stage}">${st.stage?ICON.shrink+'יציאה ממסך מלא':ICON.expand+'מסך מלא'}</button>
+      <details class="settings" ${showSettings?'open':''}><summary>עוד</summary><div class="settingsbox">
+      <div class="full row2">${compact ? fsGrp : ''}<button id="countT" class="btn" ${bpmOf(s.id)?'':'disabled'} title="${bpmOf(s.id)?'':'קובעים קצב (BPM) בתפריט'}">ספירה</button><button id="metroT" class="btn ${metro.on?'on':''}" aria-pressed="${metro.on}" ${bpmOf(s.id)?'':'disabled'}><span class="beat" aria-hidden="true"></span>מטרונום</button><button id="filmT" class="btn">סרט</button>${fixBtn}${editBtn}</div>
       <label for="dur">אורך השיר</label><input id="dur" inputmode="numeric" autocomplete="off" placeholder="3:45" value="${fmtDur(durMap[s.id])}" aria-describedby="durHint">
       <p class="hint" id="durHint">${durMap[s.id]?'הגלילה מותאמת לאורך השיר ומסתיימת איתו.':'עם אורך השיר הגלילה מסתיימת יחד איתו. בלי אורך, המהירות נקבעת בכפתורי + ו־− (גם במקלדת) ונשמרת לשיר הזה.'}</p>
       <label for="pedal">דוושה / מקש עמוד</label><select id="pedal"><option value="page" ${st.pedal==='page'?'selected':''}>גלילת מסך</option><option value="song" ${st.pedal==='song'?'selected':''}>שיר הבא</option><option value="scroll" ${st.pedal==='scroll'?'selected':''}>התחלה ועצירה</option></select>
