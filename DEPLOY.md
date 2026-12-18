@@ -1,14 +1,45 @@
 # Hosting the jam room privately
 
 The band charts in `charts.js` hold full song lyrics, so the repository and the site
-should not be public. This moves the site from GitHub Pages to Cloudflare Pages
-behind one shared band password. Both stay free at the band's scale.
+should not be public. The site runs at **https://theyaman.studio** as a Hostinger
+Node.js app (`server.js`) behind one shared band password.
 
-Why not GitHub Pages: on a free GitHub plan, Pages only serves public repositories.
-Cloudflare Pages can deploy from a private repository and run the small password
-check in `functions/_middleware.js`.
+## Hostinger (current)
 
-## 1. Set up Cloudflare (about 10 minutes)
+- Source: `meirivkin/yaman`, branch `main`. Every push to `main` deploys on its own
+  (Hostinger Git auto-deploy, Node 22, entry file `server.js`, no build step).
+- Password: hPanel → Websites → theyaman.studio → Node.js → Environment variables →
+  `SITE_PASSWORD`. Without it the server answers 503 and shows nothing (fails closed).
+  `ALLOW_OPEN=1` turns the gate off; don't set it in production.
+- Shared data (band edits, requests, next jam, log): `DATA_DIR`, default
+  `~/jamroom-data/band.json`, outside the deployed folder so deploys keep it.
+- Changing the password signs everyone out; they log in again once.
+
+### Fixing chord positions from a recording (Music AI, optional)
+
+The "Fix from a recording" button in chord fixing sends a recording and the song's words
+to Music AI (the API behind Moises), which reports when each chord starts and when each
+word is sung; chords then move over the right syllable. Without a key the button explains
+that it is off, and chords can still be moved by hand (long-press a chord).
+
+1. Sign up at music.ai (pay as you go: about $0.04 a minute for chords and $0.09 a minute
+   for lyric alignment, so about $0.50 for a 4-minute song).
+2. In the Music AI dashboard create a workflow with the slug `jam-room-align`, with two
+   modules: **Chords** (input: the workflow's `inputUrl`) and **Lyrics and Speech
+   Alignment** (audio: `inputUrl`, text: `lyricsUrl`, language: `language`). Keep both
+   outputs. Another slug works too: set `MUSIC_AI_WORKFLOW`.
+3. In hPanel → Node.js → Environment variables add `MUSIC_AI_API_KEY`. Never put the key
+   in the repository or in chat.
+
+The server deletes each Music AI job, recording included, as soon as it has read the
+result. Not yet tried against the live API: the first real song is the test, especially
+for Hebrew.
+
+The Cloudflare setup below still works if the site ever moves there.
+
+## Cloudflare (alternative)
+
+### 1. Set up Cloudflare (about 10 minutes)
 
 Newer Cloudflare accounts create a **Worker** from Git (this repo has `wrangler.jsonc`
 and `worker.js` for that). Older ones create a **Pages** project (it uses

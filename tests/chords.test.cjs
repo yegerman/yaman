@@ -84,3 +84,57 @@ test('search treats geresh, apostrophes and niqqud alike', () => {
   assert.equal(C.norm('שָׁלוֹם'), C.norm('שלום'));
   assert.equal(C.norm("Don't Cry"), 'dont cry');
 });
+
+test('pasted lyrics land under the chords of the matching part', () => {
+  const chart = '# Intro\n| C Am | x2\n# Verse\n| C Am | Dm G | x2\n# Chorus\n| F G | C |\n# Outro\n| C |';
+  const words = 'A Title Lyrics\n[Verse 1]\nalpha beta gamma delta\nepsilon zeta eta theta\n\n[Chorus]\none two three\nfour five six\n\n[Verse 2]\nred orange yellow green\n\n12Embed';
+  const { text, report } = C.mergeLyrics(chart, words);
+  assert.equal(report.stanzas, 3);
+  assert.equal(report.matched, 3);
+  assert.match(text, /^# Intro\n\| C Am \| x2/);
+  assert.match(text, /# Verse 1\n\[C\]alpha \[Am\]beta \[Dm\]gamma \[G\]delta/);
+  assert.match(text, /# Chorus\n\[F\]one \[G\]two three/);
+  assert.match(text, /# Outro\n\| C \|$/);
+  assert.doesNotMatch(text, /Lyrics|Embed/);
+});
+
+test('lyrics with no chart are kept as words with their parts', () => {
+  const { text, report } = C.mergeLyrics('', '# פזמון\nשורה ראשונה\nשורה שנייה');
+  assert.equal(report.noChords, 1);
+  assert.equal(text, '# פזמון\nשורה ראשונה\nשורה שנייה');
+});
+
+test('a short line still shows every chord of its bars', () => {
+  const { text } = C.mergeLyrics('# Verse\n| C | Am | F | G |', 'ooh');
+  for (const c of ['C', 'Am', 'F', 'G']) assert.match(text, new RegExp('\\[' + c + '\\]'));
+  assert.match(text, /ooh/);
+});
+
+test('hebrew and english part names are recognised', () => {
+  assert.equal(C.partKind('בית 2'), 'verse');
+  assert.equal(C.partKind('Chorus: Band'), 'chorus');
+  assert.equal(C.partKind('מעבר'), 'bridge');
+  assert.equal(C.partKind('Pre-Chorus'), 'pre');
+});
+
+test('Israeli songbook notation reads as the chord it means', () => {
+  const C = require('../chords.js');
+  assert.deepStrictEqual(C.chordTones('F+7').pcs.sort((a, b) => a - b), [0, 4, 5, 9]);      // Fmaj7
+  assert.ok(C.chordTones('Bb+11/D').pcs.includes(3));                         // add11 (Eb)
+  assert.ok(C.chordTones('Dm2').pcs.includes(4));                             // minor add2 (E)
+  assert.deepStrictEqual(C.chordTones('E4').pcs.sort((a, b) => a - b), [4, 9, 11]);          // sus4
+  assert.deepStrictEqual(C.chordTones('C+').pcs.sort((a, b) => a - b), [0, 4, 8]);           // plain + is still aug
+  assert.ok(C.isChord('F#7/4-3'));
+  assert.ok(C.chordTones('F#7/4-3').pcs.includes(11));                        // B, the suspended 4th
+  assert.match(C.tp('F#7/4-3', 2, C.names('F#', 0)), /^(G#|Ab)7\/4-3$/);
+  for (const n of ['F+7', 'Bb+11/D', 'Dm2', 'F#7/4-3']) for (const i of ['guitar', 'uke', 'piano']) assert.ok(C.boxFor(n, i), n + ' ' + i);
+});
+
+test('a 7/4-3 suspension does not break key detection, numerals or capo advice', () => {
+  const C = require('../chords.js');
+  const t = '[E]la la [F#7/4-3]la [A]la [B7]la';
+  assert.equal(C.detectKey(t), 'E');
+  assert.doesNotThrow(() => C.capoAdvice(C.chartChords(t)));
+  assert.ok(C.toNumeral('F#7/4-3', 'E'));
+  assert.ok(C.render(t, 2, C.names('E', 2), new Set()).includes('7/4-3'));
+});

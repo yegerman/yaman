@@ -3,12 +3,14 @@
 const browser = { window: 'readonly', document: 'readonly', navigator: 'readonly', location: 'readonly', history: 'readonly', localStorage: 'readonly',
   matchMedia: 'readonly', requestAnimationFrame: 'readonly', cancelAnimationFrame: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly',
   performance: 'readonly', URL: 'readonly', Blob: 'readonly', Intl: 'readonly', crypto: 'readonly', atob: 'readonly', confirm: 'readonly',
-  globalThis: 'readonly', self: 'readonly', caches: 'readonly', fetch: 'readonly', Request: 'readonly', AudioContext: 'readonly' };
-const node = { require: 'readonly', module: 'writable', __dirname: 'readonly', process: 'readonly', console: 'readonly', Buffer: 'readonly' };
+  globalThis: 'readonly', self: 'readonly', caches: 'readonly', fetch: 'readonly', Request: 'readonly', AudioContext: 'readonly', MutationObserver: 'readonly', EventSource: 'readonly', setInterval: 'readonly', clearInterval: 'readonly' };
+const node = { URLSearchParams: 'readonly', require: 'readonly', module: 'writable', __dirname: 'readonly', process: 'readonly', console: 'readonly', Buffer: 'readonly' };
 module.exports = [
   { ignores: ['charts.js', 'recordings.js', 'vendor/**'] },
+  { files: ['worker.js', 'functions/**/*.js'], languageOptions: { sourceType: 'module', globals: { Response: 'readonly', Request: 'readonly', TextEncoder: 'readonly', crypto: 'readonly', URL: 'readonly' } } },
   {
     files: ['**/*.js', '**/*.cjs'],
+    ignores: ['worker.js', 'functions/**'],
     languageOptions: { ecmaVersion: 2023, sourceType: 'script', globals: { ...browser, ...node } },
     rules: {
       'no-undef': 'error', 'no-unused-vars': ['warn', { args: 'none' }], 'no-redeclare': 'error', 'no-dupe-keys': 'error',
@@ -25,3 +27,4 @@ module.exports = [
     languageOptions: { globals: { crypto: 'off', URLSearchParams: 'readonly' } }
   }
 ];
+
