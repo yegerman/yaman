@@ -362,7 +362,7 @@ const TAB = /^\s*([a-gA-G])?\s*\|([\s\d\-|hpbrx\/\\~()]+?)\|?\s*([a-gA-G])?\s*$/
 const isTab = line => { const m = line.match(TAB); return !!m && (m[2].match(/-/g) || []).length >= 6; };
 function tabLine(line){
   const m = line.match(TAB), name = m[1] || m[3] || '';
-  return name + '|' + m[2].replace(/\s+/g,'').replace(/\|+$/,'') + '|';
+  return name + '|' + m[2].trim().replace(/\|+$/,'') + '|';
 }
 function render(text, n, nm, used, fix){
   const L = text.replace(/\r/g,'').split('\n'); const out = [];
@@ -598,8 +598,8 @@ function drawList(){
   if($('#q').value !== qv) $('#q').value = qv;
   $('#q').placeholder = st.tab==='rec' ? 'חיפוש לפי תאריך או שם…' : 'חיפוש שיר או אמן…';
   $('#q').setAttribute('aria-label', st.tab==='rec' ? 'חיפוש הקלטה' : 'חיפוש שיר או אמן');
-  if(st.tab==='rec') return drawRec();
   document.querySelector('.meta').hidden = st.tab==='jam';
+  if(st.tab==='rec') return drawRec();
   if(st.tab==='lib'){
     if(st.f==='src' && !srcIds.size) st.f='all';
     $('#chips').innerHTML = FILTERS.filter(([k])=>k!=='src'||srcIds.size).map(([k,l])=>`<button class="chip ${st.f===k?'on':''}" data-f="${k}">${l}</button>`).join('');
@@ -985,7 +985,7 @@ function toast(m, undo){
   const t=$('#toast'); toastUndo = undo || null;
   t.innerHTML = esc(m) + (undo ? ' <button class="undo" id="toastUndo">ביטול</button>' : '');
   t.classList.toggle('act', !!undo); t.classList.add('show'); clearTimeout(tt);
-  tt=setTimeout(()=>{ t.classList.remove('show','act'); toastUndo=null; }, undo ? 7000 : 2600);
+  tt=setTimeout(()=>{ t.classList.remove('show','act'); toastUndo=null; t.querySelector('.undo')?.remove(); }, undo ? 7000 : 2600);
 }
 function randomSong(){
   const pool = visible(); const ready = pool.filter(s=>hasChart(s.id));
@@ -1085,6 +1085,8 @@ document.addEventListener('keydown', e=>{
   }
   if(e.ctrlKey || e.metaKey || e.altKey || !st.cur) return;
   /* Song keys work whatever button was tapped last: hands are on the instrument. */
+  /* A focused guitar tab keeps the arrows for panning sideways. */
+  if((e.key==='ArrowLeft' || e.key==='ArrowRight') && e.target.closest('.gtab')) return;
   if(e.key==='ArrowLeft'){ e.preventDefault(); return jamStep(1); }
   if(e.key==='ArrowRight'){ e.preventDefault(); return jamStep(-1); }
   /* Page-turn pedals send PageDown/PageUp: a screen down, and past the end the next song. */
@@ -1092,13 +1094,14 @@ document.addEventListener('keydown', e=>{
   if(e.key===' ' && !e.target.closest('button,summary,a')){ e.preventDefault(); st.scrolling?stopScroll():startScroll(); }
 });
 function jamStep(d){ const i = jam.indexOf(st.cur), id = i>=0 && jam[i+d]; if(id) openSong(id, {noListScroll:true}); }
+/* A screen at a time; at the edge of a scanned page the next page, and past the last one the next song. */
 function pageTurn(d){
-  const chart = document.querySelector('.chartpane');
-  if(chart && chart.hidden) return turnPage(d);
+  const chart = document.querySelector('.chartpane'), src = chart && chart.hidden;
+  const pages = src && srcCache.docs && srcCache.docs[st.doc] ? srcCache.docs[st.doc].pages.length : 0;
   const el = $('#sheet'), bar = el.querySelector('.bar'), step = el.clientHeight - (bar ? bar.offsetHeight : 0) - 60;
   const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 4, atTop = el.scrollTop <= 4;
-  if(d > 0 && atEnd) return jamStep(1);
-  if(d < 0 && atTop) return jamStep(-1);
+  if(d > 0 && atEnd){ if(st.page < pages-1){ turnPage(1); el.scrollTop = 0; return; } return jamStep(1); }
+  if(d < 0 && atTop){ if(src && st.page > 0){ turnPage(-1); el.scrollTop = 0; return; } return jamStep(-1); }
   el.scrollTop += d*Math.max(120, step);
 }
 $('#sheet').addEventListener('wheel', ()=>{ if(st.scrolling){ acc=0; } }, {passive:true});

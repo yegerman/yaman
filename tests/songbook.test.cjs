@@ -243,5 +243,6 @@ test('guitar tab lines are recognized and bar rows are not', () => {
   vm.runInNewContext(app.slice(start, end) + ';this.isTab=isTab;this.tabLine=tabLine;', sb);
   assert.ok(sb.isTab('B|---3---2---|'));
   assert.equal(sb.tabLine('| -------0----- | E'), 'E|-------0-----|');
+  assert.equal(sb.tabLine('E|------1 2------|'), 'E|------1 2------|');
   for (const l of ['| Am G | F E |', '|: Am | G :| x2', 'Am | G | F', 'בית | פזמון']) assert.equal(sb.isTab(l), false, l);
 });

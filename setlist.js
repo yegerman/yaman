@@ -128,7 +128,8 @@
     const kinds = kindPlan(n, avail, rand);
 
     const out = [], used = new Set();
-    let seconds = 0;
+    const freshQuota = kinds.filter(k => k === 'fresh').length;
+    let seconds = 0, freshUsed = 0;
     for (let i = 0; seconds < budget - avgSec / 2 && used.size < items.length; i++) {
       const t = Math.min(1, seconds / budget), want = targetEnergy(t);
       const slotKind = kinds[Math.min(i, kinds.length - 1)];
@@ -142,14 +143,18 @@
         if (recentArtists.some(a => a && artistKey(a) === artistKey(x.s.artist))) w *= 0.04;
         return { x, w };
       });
+      /* Once the new-song quota is spent, new songs only fill in when nothing familiar is left. */
+      const familiar = cand.filter(c => c.x.k !== 'fresh');
+      const open = freshUsed < freshQuota || !familiar.length ? cand : familiar;
       /* Take the slot's own kind when it has a fitting song, else the next kind. */
       let pick = null;
       for (const k of FALLBACK[slotKind]) {
-        const own = cand.filter(c => c.x.k === k);
+        const own = open.filter(c => c.x.k === k);
         if (own.reduce((a, c) => a + c.w, 0) >= 0.9) { pick = pickWeighted(own, rand); break; }
       }
-      if (!pick) pick = pickWeighted(cand, rand);
+      if (!pick) pick = pickWeighted(open, rand);
       if (!pick) break;
+      if (pick.x.k === 'fresh') freshUsed++;
       used.add(pick.x.s.id); out.push(pick.x); seconds += pick.x.sec;
     }
     const mix = { core: 0, regular: 0, fresh: 0 };
