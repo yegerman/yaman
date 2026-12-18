@@ -21,7 +21,10 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeNext = v => (typeof v === 'string' && v.startsWith('/') && !v.startsWith('//') && !v.startsWith('/\\') ? v : '/');
-const same = (a, b) => a.length === b.length && nodeCrypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const same = (a, b) => {
+  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
+  return x.length === y.length && nodeCrypto.timingSafeEqual(x, y);
+};
 
 function loginPage(res, next, wrong) {
   res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
@@ -82,6 +85,7 @@ function handleLive(req, res, url) {
     if (now - (lastPost.get(ip) || 0) < 150) { res.writeHead(429); return res.end(); }
     lastPost.set(ip, now);
     let body = '';
+    req.setEncoding('utf8');
     req.on('data', d => { body += d; if (body.length > 8192) req.destroy(); });
     req.on('end', () => {
       let v; try { v = JSON.parse(body); } catch { res.writeHead(400); return res.end(); }
@@ -134,6 +138,7 @@ function cleanChart(v) {
 }
 function readJson(req, max, cb) {
   let body = '';
+  req.setEncoding('utf8');
   req.on('data', d => { body += d; if (body.length > max) req.destroy(); });
   req.on('end', () => { let v; try { v = JSON.parse(body || '{}'); } catch { v = undefined; } cb(v); });
 }
@@ -238,7 +243,8 @@ function logSong(song) {
 const route = (req, res, url) => (url.pathname.startsWith('/live/') ? handleLive(req, res, url) : url.pathname.startsWith('/api/') ? handleApi(req, res, url) : serveFile(req, res, url.pathname));
 
 const server = http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://local');
+  let url;
+  try { url = new URL(req.url, 'http://local'); } catch { res.writeHead(400); return res.end(); }
   if (req.method !== 'GET' && req.method !== 'HEAD' && !(req.method === 'POST' && (url.pathname === '/__login' || url.pathname === '/live/state')) && !url.pathname.startsWith('/api/')) {
     res.writeHead(405); return res.end();
   }
@@ -254,6 +260,7 @@ const server = http.createServer((req, res) => {
   if (cookies.some(c => c.startsWith(COOKIE + '=') && same(c.slice(COOKIE.length + 1), TOKEN))) return route(req, res, url);
   if (req.method === 'POST' && url.pathname === '/__login') {
     let body = '';
+    req.setEncoding('utf8');
     req.on('data', d => { body += d; if (body.length > 4096) req.destroy(); });
     req.on('end', () => {
       const form = new URLSearchParams(body), to = safeNext(form.get('next'));
