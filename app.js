@@ -1,4 +1,5 @@
-/* The jam room app: library, setlist, song sheet, chord fixing, source pages and recordings.
+/* The jam room app: library, setlist, song sheet, chord fixing and source pages
+   (the jam recordings list lives on the band page, about.html).
    Chord logic lives in chords.js, the catalog in songs.js and the band charts in charts.js. */
 (function () {
 'use strict';
@@ -314,25 +315,20 @@ function energyMark(id){
   return `<i class="en" data-e="${e}" role="img" aria-label="${ENERGY_NAME[e]}" title="${ENERGY_NAME[e]}"><i></i><i></i><i></i></i>`;
 }
 function drawTabs(){
-  for(const [id, tab] of [['tLib','lib'],['tJam','jam'],['tRec','rec']]){
+  for(const [id, tab] of [['tLib','lib'],['tJam','jam']]){
     const b = $('#'+id), on = st.tab===tab;
     b.classList.toggle('on', on); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1;
   }
-  $('#panel').setAttribute('aria-labelledby', {lib:'tLib', jam:'tJam', rec:'tRec'}[st.tab]);
+  $('#panel').setAttribute('aria-labelledby', {lib:'tLib', jam:'tJam'}[st.tab]);
 }
 function drawList(){
   drawTabs();
   const nSongs = jam.filter(id => id !== BREAK).length;
   $('#jc').textContent = nSongs ? String(nSongs) : '';
-  $('#findBox').hidden = st.tab==='jam' || (st.tab==='rec' && !rec.jams.length);
+  $('#findBox').hidden = st.tab==='jam';
   $('#chips').hidden = $('#sortBox').hidden = st.tab!=='lib';
-  $('.metalinks').hidden = st.tab==='rec';
-  const qv = st.tab==='rec' ? rec.q : st.q;
-  if($('#q').value !== qv) $('#q').value = qv;
-  $('#q').placeholder = st.tab==='rec' ? 'חיפוש לפי תאריך או שם…' : 'חיפוש שיר או אמן…';
-  $('#q').setAttribute('aria-label', st.tab==='rec' ? 'חיפוש הקלטה' : 'חיפוש שיר או אמן');
+  if($('#q').value !== st.q) $('#q').value = st.q;
   document.querySelector('.meta').hidden = st.tab==='jam';
-  if(st.tab==='rec') return drawRec();
   if(st.tab==='lib'){
     if(st.f==='src' && !srcIds.size) st.f='all';
     $('#chips').innerHTML = FILTERS.filter(([k])=>k!=='src'||srcIds.size).map(([k,l])=>`<button class="chip ${st.f===k?'on':''}" data-f="${k}" aria-pressed="${st.f===k}">${l}</button>`).join('');
@@ -498,42 +494,13 @@ async function importSources(files){
 
 /* ---------- jam recordings (see jams.js) ---------- */
 const JR = window.JamRecordings;
-let rec = {jams:[], q:'', opened:LS.get('recopen', null)};
-const DRIVE_FOLDER = window.JAM_RECORDINGS && /^[A-Za-z0-9_-]{10,80}$/.test(window.JAM_RECORDINGS.folder || '') ? window.JAM_RECORDINGS.folder : '';
+let rec = {jams:[]};
 const heDate = new Intl.DateTimeFormat('he-IL', {day:'numeric', month:'long', year:'numeric'});
-const heDay = new Intl.DateTimeFormat('he-IL', {weekday:'long'});
 function jamWhen(j){
   const d = j.date;
   if(!d || !d.y) return j.names[0];
   if(!d.d) return String(d.y);
   return heDate.format(new Date(d.y, d.m-1, d.d));
-}
-function recVisible(){
-  const q = norm(rec.q);
-  return rec.jams.map((j,i)=>({j,i})).filter(({j})=>!q || norm([jamWhen(j), j.title, ...j.names, ...j.tracks.map(t=>t.name)].join(' ')).includes(q));
-}
-/* Each recording opens in Drive's player in a new tab; a jam in several parts lists them all. */
-function recRowHtml(j){
-  const d = j.date, on = j.tracks.some(t=>t.path===rec.opened);
-  const day = d && d.d && d.y ? heDay.format(new Date(d.y, d.m-1, d.d)) : '';
-  const sub = [day, j.title, j.tracks.length>1 ? `${j.tracks.length} קטעים` : ''].filter(Boolean).join(' · ');
-  const link = (t, html, cls) => `<a class="${cls}" href="${esc(t.url)}" target="_blank" rel="noopener" data-recpath="${esc(t.path)}">${html}</a>`;
-  const parts = j.tracks.length>1
-    ? `<li class="trk">${j.tracks.map(t=>link(t, `<bdi>${esc(t.name)}</bdi>`, 'part'+(t.path===rec.opened?' on':''))).join('')}</li>` : '';
-  return `<li class="row recrow ${on?'cur':''}">${link(j.tracks[0], `<b>${esc(jamWhen(j))}</b><span>${esc(sub)}</span>`, 'open')}<span class="plays" aria-hidden="true">▶</span></li>${parts}`;
-}
-function drawRec(){
-  if(!rec.jams.length){ $('#count').textContent=''; $('#list').innerHTML = '<li class="empty">אין עדיין הקלטות.</li>'; return; }
-  const v = recVisible(), tracks = v.reduce((a,{j})=>a+j.tracks.length,0);
-  $('#count').textContent = (v.length===1 ? 'ג׳אם אחד' : `${v.length} ג׳אמים`) + ' · ' + (tracks===1 ? 'הקלטה אחת' : `${tracks} הקלטות`);
-  let yr = null, html = '';
-  for(const {j} of v){
-    const y = (j.date && j.date.y) || Math.floor(j.sort/10000) || 'בלי תאריך';
-    if(y !== yr){ yr = y; html += `<li class="yr">${esc(y)}</li>`; }
-    html += recRowHtml(j);
-  }
-  $('#list').innerHTML = (v.length ? html : '<li class="empty">לא נמצא ג׳אם כזה.</li>')
-    + (DRIVE_FOLDER ? `<li class="jtools"><a class="btn" href="https://drive.google.com/drive/folders/${DRIVE_FOLDER}" target="_blank" rel="noopener">כל ההקלטות בגוגל דרייב</a></li>` : '');
 }
 function recInit(){
   rec.jams = JR.buildJams(JR.fromIndex(window.JAM_RECORDINGS));
@@ -1213,8 +1180,6 @@ function applyTheme(){
 
 /* ---------- events ---------- */
 document.addEventListener('click', e=>{
-  const rl = e.target.closest('a[data-recpath]');
-  if(rl){ rec.opened = rl.dataset.recpath; LS.set('recopen', rec.opened); setTimeout(drawList); return; }
   const t = e.target.closest('button'); if(!t) return;
   const d = t.dataset;
   if(d.open) return openSong(d.open, {push:true});
@@ -1239,7 +1204,7 @@ document.addEventListener('click', e=>{
   const act = {
     liveBtn: openLive,
     toastAct(){ const a = toastAction; $('#toast').classList.remove('show','act'); toastAction = null; if(a) a.fn(); },
-    tLib(){ st.tab='lib'; drawList(); }, tJam(){ st.tab='jam'; drawList(); }, tRec(){ st.tab='rec'; drawList(); },
+    tLib(){ st.tab='lib'; drawList(); }, tJam(){ st.tab='jam'; drawList(); },
     jPlay(){ const f = jam.find(x => x !== BREAK); if(f) openSong(f, {push:true}); }, jPlan(){ closeMore(); planJam(); },
     jBreak(){ closeMore(); if(jam.length && jam[jam.length-1] !== BREAK){ jam.push(BREAK); saveJam(); } },
     jPrint(){ closeMore(); printEvening(); },
@@ -1306,7 +1271,7 @@ document.addEventListener('click', e=>{
   if(act[id]) act[id]();
 });
 document.addEventListener('input', e=>{
-  if(e.target.id==='q'){ if(st.tab==='rec') rec.q=e.target.value; else st.q=e.target.value; drawList(); }
+  if(e.target.id==='q'){ st.q=e.target.value; drawList(); }
 });
 document.addEventListener('change', e=>{
   if(e.target.id==='dur' && st.cur){
@@ -1332,11 +1297,11 @@ $('#ed').addEventListener('cancel', e=>{ e.preventDefault(); closeEditor(); });
 
 /* Tabs: arrow keys move between them, forward in the reading direction. */
 $('.tabs').addEventListener('keydown', e=>{
-  const order = ['tLib','tJam','tRec'], i = order.indexOf(e.target.id); if(i < 0) return;
+  const order = ['tLib','tJam'], i = order.indexOf(e.target.id); if(i < 0) return;
   const fwd = isRtl() ? 'ArrowLeft' : 'ArrowRight', back = isRtl() ? 'ArrowRight' : 'ArrowLeft';
   const d = {[fwd]:1, [back]:-1, Home:-9, End:9}[e.key]; if(d == null) return;
   e.preventDefault(); e.stopPropagation();
-  const j = Math.max(0, Math.min(2, Math.abs(d) === 9 ? (d > 0 ? 2 : 0) : (i + d + 3) % 3));
+  const j = Math.max(0, Math.min(1, Math.abs(d) === 9 ? (d > 0 ? 1 : 0) : (i + d + 2) % 2));
   $('#'+order[j]).click(); $('#'+order[j]).focus();
 });
 /* Was the focused control reached by a tap or click (true) or by the Tab key (false)? */

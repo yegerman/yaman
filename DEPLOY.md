@@ -14,6 +14,10 @@ Node.js app (`server.js`) behind one shared band password.
 - Shared data (band edits, requests, next jam, log): `DATA_DIR`, default
   `~/jamroom-data/band.json`, outside the deployed folder so deploys keep it.
 - Changing the password signs everyone out; they log in again once.
+- Open to everyone: the band page (`about.html`, shown at `/` to anyone not signed in),
+  `about.css`, `styles.css` and `assets/` (photos, videos, icons). Its "נכנסים לג׳אם"
+  button opens the sign-in form at `/__login`. Songs, charts and lyrics stay behind the
+  password; a signed-in device goes straight to the jam room at `/`.
 
 ### Fixing chord positions from a recording (Music AI, optional)
 
