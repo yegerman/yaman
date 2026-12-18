@@ -12,7 +12,10 @@ const PORT = process.env.PORT || 3000;
 const SECRET = process.env.SITE_PASSWORD || '';
 const COOKIE = 'jamroom';
 const TOKEN = SECRET ? nodeCrypto.createHmac('sha256', SECRET).update('jam-room-v1').digest('hex') : '';
-const PUBLIC = /^\/(?:assets\/(?:og\.jpg|icon[\w.-]*)|manifest\.webmanifest|favicon\.ico)$/;
+/* Open to everyone: the band's "who we are" page with its photos, videos and styles.
+   The songs, charts and lyrics stay behind the password. */
+const PUBLIC = /^\/(?:assets\/(?:fonts\/)?[\w-]+(?:\.[\w-]+)*|manifest\.webmanifest|favicon\.ico|about\.html|about\.css|about\.js|styles\.css|jams\.js|recordings\.js)$/;
+const HOME = /^\/(?:index\.html)?$/;
 /* Repository files that are not part of the website. */
 const HIDDEN = /^\/(?:\.|node_modules\/|tests\/|tools\/|functions\/|lib\/|server\.js$|worker\.js$|wrangler\.jsonc$|package(?:-lock)?\.json$|eslint\.config\.js$|[^/]+\.md$)/i;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -23,15 +26,15 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const safeNext = v => (typeof v === 'string' && v.startsWith('/') && !v.startsWith('//') && !v.startsWith('/\\') ? v : '/');
 const same = (a, b) => a.length === b.length && nodeCrypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-function loginPage(res, next, wrong) {
-  res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+function loginPage(res, next, wrong, status = 401) {
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
   res.end(`<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>כניסה · חדר הג׳אם</title><meta name="robots" content="noindex"><meta name="theme-color" content="#201d1a">
 <style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#221f1c;color:#fff8ec;font:17px/1.5 Arial,"Arial Hebrew",sans-serif}
 form{display:grid;gap:14px;width:min(340px,88vw)}h1{margin:0;font-size:1.7rem}p{margin:0;color:#dabb95}
 input{font:inherit;padding:12px;border-radius:8px;border:1px solid #64584c;background:#fffdf8;color:#24211e}
 button{font:inherit;font-weight:700;padding:12px;border:0;border-radius:8px;background:#ecc588;color:#312315;cursor:pointer}.e{color:#ffb4a0}</style></head>
-<body><form method="post" action="/__login"><h1>חדר הג׳אם</h1><p>הסיסמה של הלהקה. שואלים את מי שמוביל את הערב.</p><p lang="en" dir="ltr">Band password: ask whoever leads the evening.</p><p lang="ru" dir="ltr">Пароль группы: спросите ведущего вечера.</p>
+<body><form method="post" action="/__login"><h1>חדר הג׳אם</h1><p><a href="/" style="color:#ecc588">← מי אנחנו</a></p><p>הסיסמה של הלהקה. שואלים את מי שמוביל את הערב.</p><p lang="en" dir="ltr">Band password: ask whoever leads the evening.</p><p lang="ru" dir="ltr">Пароль группы: спросите ведущего вечера.</p>
 ${wrong ? '<p class="e" role="alert">הסיסמה לא נכונה. נסו שוב.</p>' : ''}
 <input type="password" name="password" autocomplete="current-password" aria-label="סיסמה · Password · Пароль" required autofocus>
 <input type="hidden" name="next" value="${esc(next)}"><button>כניסה · Enter · Войти</button></form></body></html>`);
@@ -251,7 +254,13 @@ const server = http.createServer((req, res) => {
   if (PUBLIC.test(url.pathname)) return serveFile(req, res, url.pathname);
   if (!SECRET) return route(req, res, url);
   const cookies = (req.headers.cookie || '').split(/;\s*/);
-  if (cookies.some(c => c.startsWith(COOKIE + '=') && same(c.slice(COOKIE.length + 1), TOKEN))) return route(req, res, url);
+  if (cookies.some(c => c.startsWith(COOKIE + '=') && same(c.slice(COOKIE.length + 1), TOKEN))) {
+    if (url.pathname === '/__login') { res.writeHead(303, { Location: '/' }); return res.end(); }
+    return route(req, res, url);
+  }
+  /* Visitors without the password land on the band page; its button opens the sign-in form. */
+  if (HOME.test(url.pathname) && req.method !== 'POST') return serveFile(req, res, '/about.html');
+  if (url.pathname === '/__login' && req.method !== 'POST') return loginPage(res, '/', false, 200);
   if (req.method === 'POST' && url.pathname === '/__login') {
     let body = '';
     req.on('data', d => { body += d; if (body.length > 4096) req.destroy(); });

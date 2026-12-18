@@ -578,3 +578,25 @@ body.filming {overflow:hidden}
 }
 @media print {#film {display:none}}
 .row.tape .open:focus-visible,.next:focus-visible {clip-path:none; outline-offset:3px}
+
+/* ---------- more room for the song ---------- */
+/* One line of heading: title, artist and the song's facts side by side. */
+.head {padding:8px clamp(16px,3vw,48px) 6px}
+.head h1 {font-size:clamp(1.45rem,2.1vw,2.1rem); line-height:1.1}
+.head .ttl {flex:1 1 0; min-width:0; align-items:center; gap:2px 14px}
+.head .ttl .songinfo {margin-top:0}
+.songline {flex-wrap:nowrap; align-items:center}
+.head .setbtn {min-height:34px; padding:4px 10px; font-size:.85rem; flex:none}
+.bar {padding-block:6px}
+/* Full screen is the main way to read a song, so it is the filled button. Scrolling keeps the accent as an outline. */
+.stagebtn, .stagebtn.on {display:inline-flex; align-items:center; gap:7px; background:var(--accent); border-color:var(--accent); color:var(--accent-ink,#fff); font-weight:800; padding-inline:16px}
+.stagebtn:hover, .stagebtn.on:hover {background:#ffe164 !important; border-color:#ffe164}
+.stagebtn .ic {width:1.1em; height:1.1em}
+.scrollbtn {background:transparent; color:var(--accent)}
+.scrollbtn:hover {background:var(--raise,#f0ebe2); color:var(--accent)}
+.settingsbox {width:min(300px,86vw); max-height:min(76vh,640px); overflow:auto}
+@media (max-width:700px){.head {padding:6px 14px}.head h1 {font-size:1.35rem}.songline {flex-wrap:wrap}}
+
+/* Full screen: "שירים" slides the song list in over the song; picking a song closes it. */
+body.stage.picking .side {display:flex !important; position:fixed; z-index:30; inset-block:0; inset-inline-start:0; width:min(420px,92vw); padding-top:14px; box-shadow:0 0 0 100vmax #0000008c, 0 10px 40px #000a}
+body.stage.picking .side .event {display:none}
