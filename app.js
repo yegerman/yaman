@@ -284,8 +284,8 @@ function drawList(){
   if($('#q').value !== qv) $('#q').value = qv;
   $('#q').placeholder = st.tab==='rec' ? 'חיפוש לפי תאריך או שם…' : 'חיפוש שיר או אמן…';
   $('#q').setAttribute('aria-label', st.tab==='rec' ? 'חיפוש הקלטה' : 'חיפוש שיר או אמן');
-  if(st.tab==='rec') return drawRec();
   document.querySelector('.meta').hidden = st.tab==='jam';
+  if(st.tab==='rec') return drawRec();
   if(st.tab==='lib'){
     if(st.f==='src' && !srcIds.size) st.f='all';
     $('#chips').innerHTML = FILTERS.filter(([k])=>k!=='src'||srcIds.size).map(([k,l])=>`<button class="chip ${st.f===k?'on':''}" data-f="${k}" aria-pressed="${st.f===k}">${l}</button>`).join('');
@@ -617,8 +617,11 @@ function pedal(dir){
   if(st.pedal === 'song') return stepSong(dir);
   const el = $('#sheet'), bar = el.querySelector('.bar'), pageH = el.clientHeight - (bar ? bar.offsetHeight : 0);
   const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 4, atTop = el.scrollTop <= 2;
-  if(dir > 0 && atEnd) return stepSong(1);
-  if(dir < 0 && atTop) return stepSong(-1);
+  /* On scanned pages: at the edge of a page the next page, and past the last one the next song. */
+  const chart = document.querySelector('.chartpane'), src = !!(chart && chart.hidden);
+  const pages = src && srcCache.docs && srcCache.docs[st.doc] ? srcCache.docs[st.doc].pages.length : 0;
+  if(dir > 0 && atEnd){ if(st.page < pages-1){ turnPage(1); el.scrollTop = 0; return; } return stepSong(1); }
+  if(dir < 0 && atTop){ if(src && st.page > 0){ turnPage(-1); toPageEnd(el); return; } return stepSong(-1); }
   el.scrollBy({top: dir * pageH * 0.85, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'});
 }
 function stepSong(dir){
@@ -778,7 +781,7 @@ function toast(m, action, ms){
   toastAction = action || null;
   t.innerHTML = `<span>${esc(m)}</span>` + (action ? `<button type="button" id="toastAct">${esc(action.label)}</button>` : '');
   t.classList.toggle('act', !!action); t.classList.add('show'); clearTimeout(tt);
-  tt=setTimeout(()=>{ t.classList.remove('show','act'); toastAction = null; }, ms || (action ? 6000 : 2600));
+  tt=setTimeout(()=>{ t.classList.remove('show','act'); toastAction = null; t.querySelector('#toastAct')?.remove(); }, ms || (action ? 6000 : 2600));
 }
 function randomSong(){
   const pool = visible(); const ready = pool.filter(s=>hasChart(s.id));
@@ -864,7 +867,7 @@ document.addEventListener('change', e=>{
     const v = e.target.value.trim(), sec = parseDur(v);
     if(v && !sec){ toast('אורך שיר בדקות ושניות, למשל 3:45'); e.target.value = fmtDur(durMap[st.cur]); return; }
     if(sec) durMap[st.cur]=sec; else delete durMap[st.cur];
-    LS.set('dur',durMap); drawSheet(true);
+    LS.set('dur',durMap); drawSheet(true); drawList();
     toast(sec ? `הגלילה תימשך ${fmtDur(sec)} דקות` : 'הגלילה חזרה למהירות הידנית');
   }
   if(e.target.id==='pedal'){ st.pedal = e.target.value; LS.set('pedal', st.pedal); }
@@ -906,6 +909,8 @@ document.addEventListener('keydown', e=>{
   const ctl = e.target.closest('button,summary,a');
   const viaKeyboard = ctl && !pointerFocus;
   if(viaKeyboard && (e.key===' ' || e.key==='Enter')) return;
+  /* A focused guitar tab keeps the arrows for panning sideways. */
+  if((e.key==='ArrowLeft' || e.key==='ArrowRight') && e.target.closest('.gtab')) return;
   let handled = true;
   switch(e.key){
     case '+': case '=': nudgeSpeed(1); break;
@@ -919,6 +924,11 @@ document.addEventListener('keydown', e=>{
   }
   if(handled){ e.preventDefault(); if(ctl && !viaKeyboard) ctl.blur(); }
 });
+/* Going back a scanned page starts at its bottom, once its image has a height. */
+function toPageEnd(el){
+  const img = $('#srcpane img'), go = ()=>{ el.scrollTop = el.scrollHeight; };
+  if(!img || img.complete) go(); else img.addEventListener('load', go, {once:true});
+}
 $('#sheet').addEventListener('wheel', ()=>{ if(st.scrolling){ acc=0; } }, {passive:true});
 $('#edForm').addEventListener('submit', saveChart);
 $('#chForm').addEventListener('submit', e=>{ e.preventDefault(); submitChord(); });
