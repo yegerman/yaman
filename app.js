@@ -834,10 +834,10 @@ function logHtml(){
 /* The next jam, with who's coming. */
 function drawEvent(){
   const box = $('#eventBox'); if(!box) return;
-  if(!bandOn){ box.hidden = true; return; }
-  box.hidden = false;
   const e = band.event;
-  if(!e || !e.when || new Date(e.when) < new Date(Date.now() - 6 * 3600e3)){ box.innerHTML = `<button class="linkbtn" id="evEdit">קביעת הג׳אם הבא</button>`; return; }
+  /* No jam on the calendar: no box. Setting one lives in the setlist's "עוד" menu. */
+  if(!bandOn || !e || !e.when || new Date(e.when) < new Date(Date.now() - 6 * 3600e3)){ box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
   const when = new Date(e.when), yes = band.rsvp.filter(r=>r.answer==='yes'), maybe = band.rsvp.filter(r=>r.answer==='maybe'), mine = band.rsvp.find(r=>r.name === by());
   const fmt = new Intl.DateTimeFormat(document.documentElement.lang || 'he', {weekday:'long', day:'numeric', month:'long', hour:'2-digit', minute:'2-digit'});
   box.innerHTML = `<div class="evhead"><b>הג׳אם הבא</b><button class="linkbtn" id="evEdit">שינוי</button></div>
@@ -1020,7 +1020,7 @@ function jamTools(js){
   return `<li class="jhead"><p class="jsum"><b>${js.length} שירים · ${fmtLen(js.reduce((a,s)=>a+songSec(s.id),0))}</b><span>${mix}</span></p>
     <div class="jtools"><button class="btn red jgo" id="jPlay">להתחיל מהראשון</button>
     <details class="more"><summary aria-label="עוד פעולות לסטליסט">עוד</summary><div class="menu">
-      <button class="btn" id="jPlan">ג׳אם חדש של 3 שעות</button><button class="btn" id="jFill">להוסיף 5 אקראיים</button>
+      <button class="btn" id="jPlan">ג׳אם חדש של 3 שעות</button>${bandOn ? `<button class="btn" id="evEdit">קביעת הג׳אם הבא</button>` : ''}<button class="btn" id="jFill">להוסיף 5 אקראיים</button>
       <button class="btn" id="jShare">שיתוף</button><button class="btn" id="jPrint">הדפסה</button><button class="btn" id="jBreak" ${jam.length && jam[jam.length-1] !== BREAK ? '' : 'disabled'}>＋ הפסקה</button><button class="btn" id="jShuf" ${js.length>1?'':'disabled'}>ערבוב</button><button class="btn" id="jClear">ניקוי הסטליסט</button></div></details></div></li>`;
 }
 /* Rows grouped into sets of about an hour, each with its length; a break sits between sets. */
