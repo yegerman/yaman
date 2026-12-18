@@ -3,7 +3,7 @@
    Set SITE_PASSWORD in the Pages project's settings (Settings → Variables and Secrets).
    Without it the site stays open. A correct password sets a one-year cookie, so each
    device signs in once. Icons, the manifest and the link-preview image stay public. */
-const PUBLIC = /^\/(?:assets\/(?:fonts\/)?[\w-]+(?:\.[\w-]+)*|manifest\.webmanifest|favicon\.ico|about(?:\.html)?|about\.css|styles\.css)$/;
+const PUBLIC = /^\/(?:assets\/(?:fonts\/)?[\w-]+(?:\.[\w-]+)*|manifest\.webmanifest|favicon\.ico|about(?:\.html)?|about\.css|about\.js|styles\.css|jams\.js|recordings\.js)$/;
 const HOME = /^\/(?:index(?:\.html)?)?$/;
 const COOKIE = 'jamroom';
 

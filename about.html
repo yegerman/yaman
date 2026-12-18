@@ -12,7 +12,7 @@
 <meta property="og:image" content="https://theyaman.studio/assets/og.jpg">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="about.css">
+<link rel="stylesheet" href="about.css?v=2026.12.18d">
 </head>
 <body class="band-page">
 <header class="top">
@@ -157,7 +157,20 @@
       </figure>
     </div>
   </section>
+  <section class="band-recordings" id="recordings" aria-labelledby="recTitle" hidden>
+    <h2 id="recTitle">הקלטות מהג׳אמים</h2>
+    <p class="rec-lead">כל ערב שהוקלט, מהחדש לישן. כל הקלטה נפתחת בנגן של גוגל דרייב.</p>
+    <div class="rec-tools">
+      <input id="recQ" type="search" placeholder="חיפוש לפי תאריך או שם…" aria-label="חיפוש הקלטה" autocomplete="off">
+      <span id="recCount" class="rec-count" aria-live="polite"></span>
+      <a id="recDrive" class="rec-drive" target="_blank" rel="noopener" hidden>כל ההקלטות בגוגל דרייב</a>
+    </div>
+    <div id="recList"></div>
+  </section>
 </main>
 <footer class="band-footer">דא יאמן וחסרי הרגש · מוזיקה טובה וחברה עוד יותר</footer>
+<script src="jams.js?v=2026.12.18d"></script>
+<script src="recordings.js?v=2026.12.18d"></script>
+<script src="about.js?v=2026.12.18d"></script>
 </body>
 </html>

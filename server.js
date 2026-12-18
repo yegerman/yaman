@@ -14,7 +14,7 @@ const COOKIE = 'jamroom';
 const TOKEN = SECRET ? nodeCrypto.createHmac('sha256', SECRET).update('jam-room-v1').digest('hex') : '';
 /* Open to everyone: the band's "who we are" page with its photos, videos and styles.
    The songs, charts and lyrics stay behind the password. */
-const PUBLIC = /^\/(?:assets\/(?:fonts\/)?[\w-]+(?:\.[\w-]+)*|manifest\.webmanifest|favicon\.ico|about\.html|about\.css|styles\.css)$/;
+const PUBLIC = /^\/(?:assets\/(?:fonts\/)?[\w-]+(?:\.[\w-]+)*|manifest\.webmanifest|favicon\.ico|about\.html|about\.css|about\.js|styles\.css|jams\.js|recordings\.js)$/;
 const HOME = /^\/(?:index\.html)?$/;
 /* Repository files that are not part of the website. */
 const HIDDEN = /^\/(?:\.|node_modules\/|tests\/|tools\/|functions\/|lib\/|server\.js$|worker\.js$|wrangler\.jsonc$|package(?:-lock)?\.json$|eslint\.config\.js$|[^/]+\.md$)/i;

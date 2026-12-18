@@ -20,16 +20,15 @@
 </head>
 <body>
 <header class="top">
-<div class="record" aria-hidden="true"><i></i></div><div class="brandwrap"><p class="brand">דא יאמן וחסרי הרגש</p><span>חדר הג׳אם</span><a class="about-link" href="about.html">מי אנחנו</a></div>
+<div class="record" aria-hidden="true"><i></i></div><div class="brandwrap"><p class="brand">דא יאמן וחסרי הרגש</p><span>חדר הג׳אם</span><a class="about-link" href="about.html">מי אנחנו</a><a class="about-link" href="about.html#recordings">הקלטות</a></div>
 <div class="tools"><select id="langSel" class="langsel" aria-label="Language · שפה · Язык"></select><button class="tb live" id="liveBtn" hidden aria-haspopup="dialog"><span class="dot" aria-hidden="true"></span><span id="liveLbl">שידור חי</span></button><button class="tb" id="rand">שיר בהפתעה</button><button class="tb primary" id="newSong">＋ שיר חדש</button></div>
 </header>
 <main>
   <aside class="side" id="side">
     <div class="event" id="eventBox" hidden aria-live="polite"></div>
-    <div class="tabs" role="tablist" aria-label="בחירת ספרייה, סטליסט או הקלטות">
+    <div class="tabs" role="tablist" aria-label="בחירת ספרייה או סטליסט">
       <button class="tab on" id="tLib" role="tab" aria-controls="panel">כל השירים</button>
       <button class="tab" id="tJam" role="tab" aria-controls="panel">הסטליסט <span id="jc" class="count-badge"></span></button>
-      <button class="tab" id="tRec" role="tab" aria-controls="panel">הקלטות</button>
     </div>
     <div class="panel" id="panel" role="tabpanel" aria-labelledby="tLib">
     <div class="find" id="findBox">
