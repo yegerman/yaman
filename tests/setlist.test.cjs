@@ -64,3 +64,21 @@ test('long songs do not push the evening far past three hours', () => {
     assert.ok(Math.abs(r.seconds - 180 * 60) <= 10 * 60, `seed ${seed}: ${Math.round(r.seconds / 60)} min`);
   }
 });
+
+test('surprise never repeats a song played tonight while others are left', () => {
+  const pool = catalog().slice(0, 12), done = new Set(), rand = seeded(11);
+  let cur = null;
+  for (let i = 0; i < pool.length; i++) {
+    const s = S.surprise(pool, done, cur, rand);
+    assert.ok(!done.has(s.id), 'repeated ' + s.id);
+    done.add(s.id); cur = s.id;
+  }
+  assert.equal(done.size, pool.length);
+});
+
+test('surprise falls back to any other song once everything was played', () => {
+  const pool = catalog().slice(0, 3), done = pool.map(s => s.id);
+  for (let i = 0; i < 20; i++) assert.notEqual(S.surprise(pool, done, pool[0].id, seeded(i + 1)).id, pool[0].id);
+  assert.equal(S.surprise(pool.slice(0, 1), done, pool[0].id).id, pool[0].id);
+  assert.equal(S.surprise([], done, null), null);
+});

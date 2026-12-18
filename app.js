@@ -555,6 +555,7 @@ function markPlayed(id){
   clearTimeout(playTimer);
   playTimer = setTimeout(()=>{
     if(st.cur !== id || document.hidden) return;
+    noteSeen(id);
     if(jam.includes(id)){ jamHist = Setlist.record(jamHist, today(), id); LS.set('hist', jamHist); }
     noteLog(id);
   }, PLAYED_AFTER);
@@ -1189,10 +1190,23 @@ function toast(m, action, ms){
   t.classList.toggle('act', !!action); t.classList.add('show'); clearTimeout(tt);
   tt=setTimeout(()=>{ t.classList.remove('show','act'); toastAction = null; t.querySelector('#toastAct')?.remove(); }, ms || (action ? 6000 : 2600));
 }
+/* What this evening already heard: songs that stayed open long enough to count as played,
+   songs "Surprise me" already offered, and the jam log. An evening runs until 6 in the
+   morning, so a jam that crosses midnight is still one evening. */
+let seen = LS.get('seen', {d:'', ids:[]});
+const evening = () => new Date(Date.now() - 6*3600e3).toLocaleDateString('sv-SE');
+function seenTonight(){ const d = evening(); if(!seen || seen.d !== d || !Array.isArray(seen.ids)) seen = {d, ids:[]}; return seen; }
+function noteSeen(id){ const s = seenTonight(); if(id && id !== PRACTICE.id && !s.ids.includes(id)){ s.ids.push(id); LS.set('seen', s); } }
+function playedTonight(){
+  const done = new Set(seenTonight().ids);
+  for(const d of new Set([evening(), today()])) for(const log of [localLog, band.log]) for(const id of log[d] || []) done.add(id);
+  return done;
+}
 function randomSong(){
   const pool = visible(); const ready = pool.filter(s=>hasChart(s.id));
   const from = ready.length ? ready : pool;
-  if(!from.length) return; let s; do { s = from[Math.floor(Math.random()*from.length)]; } while(from.length>1 && s.id===st.cur);
+  const s = Setlist.surprise(from, playedTonight(), st.cur); if(!s) return;
+  noteSeen(s.id);
   openSong(s.id, {push:true}); toast(`יאללה: ${s.title}`);
 }
 function applyTheme(){

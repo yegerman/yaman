@@ -196,7 +196,18 @@
     return starts;
   }
 
-  const api = { plan, record, kinds, sets, energyOf, targetEnergy, history, ENERGY, SONG_SEC, GAP_SEC };
+  /* "Surprise me": a random song that was not played yet this evening and is not the one
+     on screen. Once the whole pool was played, any song but the current one. */
+  function surprise(pool, done, cur, rand) {
+    const has = id => (done.has ? done.has(id) : done.includes(id));
+    const other = pool.filter(s => s.id !== cur);
+    const fresh = other.filter(s => !has(s.id));
+    const from = fresh.length ? fresh : other.length ? other : pool;
+    if (!from.length) return null;
+    return from[Math.floor((rand || Math.random)() * from.length)];
+  }
+
+  const api = { plan, record, kinds, sets, surprise, energyOf, targetEnergy, history, ENERGY, SONG_SEC, GAP_SEC };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Setlist = api;
 })(typeof window !== 'undefined' ? window : globalThis);
