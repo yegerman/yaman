@@ -399,4 +399,182 @@ body.dark dialog .dlg input,body.dark dialog .dlg textarea,body.dark dialog .dlg
   .body {padding:0; max-width:none}
   .txt {font-size:14pt !important}.ch {color:#000}
 }
+
+/* lyrics dialog: words on one side, the merged sheet on the other */
+dialog.wide {width:min(1100px,96vw)}
+.lyGrid {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:14px}
+.lyGrid textarea {min-height:52vh; font:1rem/1.5 Arial,"Arial Hebrew",sans-serif}
+.lyPrev {display:grid; gap:4px; align-content:start}
+.lyLabel {font-size:.9rem}
+.lyBox {height:52vh; overflow:auto; border:1px solid var(--line); border-radius:6px; padding:10px 14px; background:var(--paper); font-size:18px}
+.lyBox .txt {font-size:18px}
+@media (max-width:820px){.lyGrid {grid-template-columns:1fr}.lyGrid textarea,.lyBox {min-height:0; height:32vh}}
+
+/* interface language menu in the header */
+.langsel {min-height:40px; padding:6px 10px; border:1px solid #64584c; border-radius:7px; background:transparent; color:#fff9ee; font:600 .9rem/1 inherit}
+.langsel option {color:#24211e; background:#fffdf8}
+@media(max-width:600px){.langsel {padding:4px 6px; font-size:.8rem}}
+
+/* longer labels in English and Russian */
+.settingsbox {width:270px; grid-template-columns:minmax(0,1fr) auto}
+.settingsbox label {overflow-wrap:anywhere}
+
+/* live: leading or following the evening */
+.tb.live {display:inline-flex; align-items:center; gap:8px}
+.tb.live .dot {width:9px; height:9px; border-radius:50%; background:#8a7a68}
+.tb.live.on .dot {background:#e5533d; box-shadow:0 0 0 3px #e5533d44}
+.tb.live[data-mode=follow].on .dot {background:#5fb37a; box-shadow:0 0 0 3px #5fb37a44}
+@media (prefers-reduced-motion:no-preference){.tb.live.on .dot {animation:livepulse 1.6s infinite}}
+@keyframes livepulse {50% {opacity:.35}}
+.liveOpts {border:1px solid var(--line); border-radius:8px; padding:10px 14px; display:grid; gap:8px; margin:0}
+.liveOpts legend {padding:0 4px; font-weight:700}
+@media(max-width:600px){.tb.live #liveLbl {max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}}
+
+/* ---------- band features ---------- */
+.event {margin-bottom:12px; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:var(--panel); display:grid; gap:4px; font-size:.9rem}
+.event .evhead {display:flex; justify-content:space-between; align-items:center}
+.event .evwhen {font-weight:700}
+.evrsvp {display:flex; flex-wrap:wrap; gap:5px; margin-top:4px}
+.linkbtn {border:0; background:none; color:var(--accent); text-decoration:underline; text-underline-offset:3px; padding:4px 0; font:inherit; cursor:pointer}
+.row.brk {min-height:40px; background:var(--panel); justify-content:space-between}
+.row.brk .brkl {flex:1; padding:0 10px; font-weight:700; color:var(--accent); font-size:.875rem}
+.row.req .mv {font-weight:700}
+.logday {list-style:none; border-bottom:1px solid var(--line); padding:6px 8px; font-size:.875rem}
+.logday summary {cursor:pointer}
+.logday p {margin:6px 0 2px}
+.songmap {margin-top:6px; font-size:.85rem; color:#f3e6d3}
+.settingsbox .sect {display:grid; gap:6px; border-top:1px solid var(--line); padding-top:8px}
+.settingsbox .chips {margin:0}
+.bpmrow {display:flex; gap:6px; align-items:center}
+.bpmrow input {width:80px}.bpmrow select {max-width:150px}
+.reclink {font-size:.85rem}
+.beat {display:inline-block; width:9px; height:9px; border-radius:50%; background:#8a7a68; margin-inline-end:7px; vertical-align:1px}
+.beat.hit {animation:beat .18s ease-out}.beat.one.hit {background:#e5533d}
+@keyframes beat {from {transform:scale(1.9); background:#e5533d}}
+.beatflash {position:fixed; inset:0; display:grid; place-items:center; pointer-events:none; z-index:9; font:800 clamp(120px,30vw,320px)/1 Arial,sans-serif; color:#903e27; opacity:0}
+.beatflash.show {animation:flashnum .5s ease-out}
+@keyframes flashnum {from {opacity:.85} to {opacity:0}}
+@media (prefers-reduced-motion:reduce){.beat.hit,.beatflash.show {animation:none}.beatflash.show {opacity:.6}}
+/* what the sheet shows */
+.txt.show-lyrics .ch,.txt.show-lyrics .cl,.txt.show-lyrics .bars {display:none}
+.txt.show-lyrics .cp {vertical-align:baseline}
+.txt.show-chords .cp > span:not(.ch) {font-size:0}
+.txt.show-chords .cp > .ch {font-size:1em}
+.txt.show-chords .pair .ly,.txt.show-chords > .ly:not(:has(.ch)) {display:none}
+/* practice */
+.txt.practice > .now {background:#ecc58844; border-radius:6px; box-shadow:0 0 0 6px #ecc58844}
+.txt.practice .sec {cursor:pointer}.txt.practice .sec.loop {color:#e5533d}
+.txt.practice .sec::before {content:'⟲'; font-weight:400; opacity:.5}
+/* piano diagrams */
+.dg.piano svg {width:64px; height:48px}
+.dg.piano rect.w {fill:#fff; stroke:#423d39; stroke-width:.5}.dg.piano rect.k {fill:#423d39}.dg.piano rect.on {fill:#903e27; stroke:#423d39; stroke-width:.5}
+/* high-contrast stage theme and a reading-friendly font */
+body.contrast {--ink:#fff; --muted:#e6e6e6; --paper:#000; --panel:#111; --line:#666; --accent:#ffd400; color:#fff; background:#000}
+body.contrast .side,body.contrast .bar,body.contrast .yr {background:#000}
+body.contrast .ch {color:#ffd400}body.contrast .sec {color:#7fd1ff}
+body.contrast .txt {font-weight:600}
+body.contrast .dg line {stroke:#fff}body.contrast .dg circle,body.contrast .dg rect {fill:#fff}
+body.contrast .chip,body.contrast .btn,body.contrast .grp,body.contrast .tab {border-color:#888}
+body.readable .txt,body.readable .side {font-family:Verdana,Tahoma,"Arial Hebrew",sans-serif; letter-spacing:.01em; word-spacing:.08em}
+/* printing the evening */
+.printarea {display:none}
+@media print {
+  body.printing > *:not(#printArea) {display:none !important}
+  body.printing #printArea {display:block !important; color:#000; font-size:12pt}
+  #printArea table {width:100%; border-collapse:collapse; margin-bottom:18pt}
+  #printArea th,#printArea td {border:1px solid #888; padding:4pt 6pt; text-align:start}
+  #printArea .pbrk td {font-weight:700; background:#eee}
+  #printArea .psong {break-before:page}
+  #printArea .psong h2 small {font-weight:400; color:#444}
+  #printArea .txt {font-size:13pt}
+}
+/* the settings menu scrolls on its own when it is taller than the screen */
+.settingsbox {max-height:calc(100dvh - 150px); overflow:auto; overscroll-behavior:contain}
+@media (max-width:820px){.settingsbox {max-height:calc(100dvh - 120px)}}
+
+/* placing chords from a recording */
+.alPick {gap:10px; align-items:center; flex-wrap:wrap}
+.alTime {font:600 1.4rem/1 ui-monospace,monospace; min-width:4ch}
+.alWait {display:flex; gap:12px; align-items:center; padding:18px 0}
+.spin {width:22px; height:22px; border:3px solid var(--line); border-top-color:var(--red,#c33); border-radius:50%; animation:spin .9s linear infinite}
+@keyframes spin {to {transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin {animation-duration:3s}}
+.alList {max-height:22vh; overflow:auto; margin:6px 0 10px; padding-inline-start:18px; columns:2 220px}
+.alPrev {height:34vh}
+
+/* ---------- film mode ---------- */
+body.filming {overflow:hidden}
+#film {position:fixed; inset:0; z-index:200; color:#f4efe6; background:#0d0b10; overflow:hidden;
+  font-family:Arial,"Arial Hebrew",sans-serif; display:grid; grid-template-rows:auto 1fr auto auto; user-select:none; -webkit-user-select:none}
+#film .fbg {position:absolute; inset:-20%; z-index:0; pointer-events:none;
+  background:radial-gradient(40% 55% at 25% 40%, rgba(176,52,34,.38), transparent 70%),
+             radial-gradient(35% 50% at 75% 60%, rgba(214,148,52,.22), transparent 70%),
+             radial-gradient(60% 70% at 50% 110%, rgba(70,40,120,.35), transparent 70%);
+  animation:fdrift 26s ease-in-out infinite alternate; filter:blur(8px)}
+@keyframes fdrift {from {transform:translate3d(-4%,-2%,0) rotate(-2deg) scale(1)} to {transform:translate3d(4%,3%,0) rotate(2deg) scale(1.08)}}
+#film > * {position:relative; z-index:1}
+#film .fhead {display:flex; gap:14px; align-items:baseline; padding:18px 28px 0; flex-wrap:wrap}
+#film .ftitle {font-weight:800; font-size:clamp(20px,3vh,34px); letter-spacing:.01em}
+#film .fartist {opacity:.6; font-size:clamp(14px,2vh,22px)}
+#film .fpart {margin-inline-start:auto; padding:4px 14px; border-radius:99px; background:rgba(255,255,255,.1); font-weight:700;
+  font-size:clamp(14px,2.2vh,24px); transition:opacity .4s}
+#film .fpart:empty {opacity:0}
+#film .fstage {position:relative; overflow:hidden; touch-action:none; cursor:grab;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent); mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent)}
+#film .ftrack {position:absolute; top:50%; display:flex; align-items:flex-end; white-space:nowrap; will-change:transform;
+  font-size:clamp(30px,8.5vh,110px); line-height:1.15; margin-top:-.9em}
+#film.rtl .ftrack {right:30%}
+#film.ltr .ftrack {left:30%}
+#film .fhead-line {position:absolute; top:12%; bottom:12%; width:3px; border-radius:3px; pointer-events:none;
+  background:linear-gradient(#ffd27a,#ff6a3d); box-shadow:0 0 18px 4px rgba(255,140,60,.55); animation:fpulse var(--fbeat,.6s) ease-out infinite}
+#film.rtl .fhead-line {right:30%}
+#film.ltr .fhead-line {left:30%}
+@keyframes fpulse {0% {opacity:1; box-shadow:0 0 26px 8px rgba(255,160,70,.8)} 100% {opacity:.55; box-shadow:0 0 10px 2px rgba(255,140,60,.3)}}
+#film .fline, #film .fbars {display:inline-flex; align-items:flex-end}
+#film .cp {display:inline-flex; flex-direction:column}
+#film .cp > span {white-space:pre; padding-bottom:.08em}
+#film .cp > .ch, #film .fpill {font:800 .5em/1.3 ui-monospace,monospace; color:#ffb35c; align-self:flex-start; padding:.05em .3em; margin-bottom:.1em;
+  border-radius:.35em; transition:transform .3s cubic-bezier(.2,1.4,.4,1), background .3s, color .3s, box-shadow .3s; transform-origin:50% 100%}
+#film .cp > .ch:empty {padding:0}
+#film .fpill {margin:0 .25em; font-size:.6em; background:rgba(255,179,92,.12); border:1px solid rgba(255,179,92,.35)}
+#film .ch.fnow {opacity:1; background:#ffb35c; color:#1a1013; transform:scale(1.35); box-shadow:0 0 24px rgba(255,179,92,.7)}
+#film [data-f="past"] {opacity:.28}
+#film .fw {display:inline-block; transition:opacity .45s, transform .3s cubic-bezier(.2,1.4,.4,1), color .3s, text-shadow .3s}
+#film .fw[data-f="now"] {color:#fff; transform:translateY(-.08em) scale(1.06); text-shadow:0 0 26px rgba(255,210,140,.7)}
+#film .fsec {display:inline-block; align-self:center; margin:0 .6em; padding:.15em .6em; font-size:.32em; font-weight:800; letter-spacing:.06em;
+  border-radius:99px; color:#1a1013; background:linear-gradient(135deg,#ffd27a,#ff7a4a); box-shadow:0 6px 24px rgba(255,120,60,.35)}
+#film .fsep {display:inline-block; width:1.1em; height:.18em; margin:0 .35em .55em; border-radius:9px; background:rgba(255,255,255,.18)}
+#film .fgap {display:inline-block; width:1.4em}
+#film .fend {display:inline-block; width:60vw}
+#film .fnext {position:absolute; top:clamp(70px,13vh,140px); inset-inline-end:28px; display:flex; flex-direction:column; align-items:center; gap:2px; z-index:2}
+#film .fnext span {font-size:clamp(12px,1.6vh,18px); opacity:.6; text-transform:uppercase; letter-spacing:.12em}
+#film .fnext b {font:800 clamp(28px,6vh,72px)/1 ui-monospace,monospace; color:#ffb35c; min-width:2ch; text-align:center; text-shadow:0 0 30px rgba(255,160,70,.5)}
+#film .fnext b:empty::before {content:'·'; opacity:.3}
+#film .fcount {position:absolute; inset:0; display:grid; place-items:center; pointer-events:none; z-index:3; font:900 clamp(80px,30vh,360px)/1 Arial,sans-serif; color:#fff}
+#film .fcount.go {animation:fcount var(--fbeat,.75s) ease-out both}
+@keyframes fcount {from {transform:scale(1.6); opacity:0} 30% {opacity:1} to {transform:scale(.7); opacity:0}}
+#film .fbar {height:4px; margin:0 28px; background:rgba(255,255,255,.1); border-radius:4px; overflow:hidden}
+#film .fbar i {display:block; height:100%; width:0; background:linear-gradient(90deg,#ff7a4a,#ffd27a); border-radius:4px}
+#film.rtl .fbar {direction:rtl}
+#film .fctl {display:flex; justify-content:center; align-items:center; gap:10px; padding:14px 20px 22px}
+#film .fctl button {min-width:52px; height:52px; border-radius:99px; border:1px solid rgba(255,255,255,.2); background:rgba(255,255,255,.08);
+  color:inherit; font-size:22px; cursor:pointer; transition:background .2s, transform .15s}
+#film .fctl button:hover {background:rgba(255,255,255,.18)}
+#film .fctl button:active {transform:scale(.94)}
+#film .fctl .fplay {min-width:72px; height:72px; font-size:28px; background:linear-gradient(135deg,#ff7a4a,#c3341f); border:0; box-shadow:0 8px 30px rgba(220,80,40,.45)}
+#film .fspd {min-width:8ch; text-align:center; font:600 14px/1 ui-monospace,monospace; opacity:.6}
+@media (prefers-reduced-motion:reduce){
+  #film .fbg, #film .fhead-line {animation:none}
+  #film .fw, #film .ch {transition:none}
+}
+@media (max-width:520px){
+  #film .fctl {gap:6px; padding:10px 8px 16px}
+  #film .fctl button {min-width:44px; height:44px; font-size:18px}
+  #film .fctl .fplay {min-width:58px; height:58px; font-size:22px}
+  #film .fspd {display:none}
+  #film .fhead {padding:14px 16px 0}
+  #film .fbar {margin:0 16px}
+  #film .fnext {inset-inline-end:16px}
+}
+@media print {#film {display:none}}
 .row.tape .open:focus-visible,.next:focus-visible {clip-path:none; outline-offset:3px}
