@@ -51,10 +51,12 @@ let jamHist = LS.get('hist', []);
 let trMap = LS.get('tr', {});
 /* Per-song scrolling: a saved speed, or the song's length so the page ends with the song. */
 /* Speed levels 1-12. Levels 1-2 are slower than anything before; older saved levels (1-10) move up by two. */
-let spdMap = LS.get('spd2', null);
-if(!spdMap){ spdMap = {}; for(const [k,v] of Object.entries(LS.get('spd', {}))) spdMap[k] = Math.min(12, (+v||4)+2); LS.set('spd2', spdMap); }
+/* Scroll speed per song, 1..12. 6 (the default) carries the whole song past in about the
+   length of a song; each step is about 15% faster or slower. The old fixed-pixel speeds
+   ('spd'/'spd2') started every song far too fast, so they are not carried over. */
+let spdMap = LS.get('spd3', {});
 const SPD_DEFAULT = 6, SPD_MAX = 12;
-const speedPx = v => v===1 ? 4 : v===2 ? 9 : 8 + (v-2)*9;
+const speedFactor = v => Math.pow(1.15, v - SPD_DEFAULT);
 let durMap = LS.get('dur', {});
 /* How often each song was opened here, and when: drives "most played" and "recent" sorting. */
 let opens = LS.get('opens', {});
@@ -65,14 +67,15 @@ function parseDur(v){
   return (m[2]===undefined || +m[2]<60) && sec>=20 && sec<=1800 ? sec : 0;
 }
 const narrow = matchMedia('(max-width:820px)');
-const wide = matchMedia('(min-width:1500px)');
 /* Tablets and phones get the one-row song bar, with the rest under "עוד". */
 const compactQ = matchMedia('(max-width:1180px)');
 let st = {tab:'lib', q:'', f:'all', sort:LS.get('sort','ready'), cur:null, fs:LS.get('fs2', matchMedia('(max-width:700px)').matches ? 22 : 30), stage:false,
   two:LS.get('two', null), diag:true, scrolling:false, dark:LS.get('dark', false), pedal:LS.get('pedal','page'), auto:LS.get('auto', false),
   theme:LS.get('theme', LS.get('dark', false) ? 'dark' : 'light'), readable:LS.get('readable', false), show:LS.get('show','all'), names:LS.get('names','names'), inst:LS.get('inst','guitar'), practice:false,
   view:LS.get('view','source'), doc:0, page:0, zoom:1};
-const twoOn = () => st.two == null ? (wide.matches || (st.stage && !narrow.matches)) : st.two;
+/* One column unless someone turns two on: auto-scroll moves both columns together,
+   so the second column's start goes past before anyone reaches it. */
+const twoOn = () => !!st.two;
 
 /* Songs and page images from a local source package (IndexedDB, see sources.js). */
 let pkgSongs = [];
@@ -388,6 +391,7 @@ function drawSheet(keepScroll){
       <button id="scr" class="btn scrollbtn" aria-pressed="${st.scrolling}">${st.scrolling?'עצירה':'גלילה'}</button>
       <div class="grp spdgrp"><button id="spD" ${durMap[s.id]?'disabled':''}>${ico('−','גלילה איטית יותר')}</button><span class="v" id="spV">${speedLabel(s.id)}</span><button id="spU" ${durMap[s.id]?'disabled':''}>${ico('+','גלילה מהירה יותר')}</button></div>
       ${compact ? '' : fsGrp}
+      ${st.stage ? `<button id="pickT" class="btn" aria-haspopup="true" aria-expanded="${document.body.classList.contains('picking')}" aria-controls="side">שירים</button>` : ''}
       <button id="stageT" class="btn stagebtn ${st.stage?'on':''}" aria-pressed="${st.stage}">${st.stage?ICON.shrink+'יציאה ממסך מלא':ICON.expand+'מסך מלא'}</button>
       <details class="settings" ${showSettings?'open':''}><summary>עוד</summary><div class="settingsbox">
       <div class="full row2">${compact ? fsGrp : ''}<button id="countT" class="btn" ${bpmOf(s.id)?'':'disabled'} title="${bpmOf(s.id)?'':'קובעים קצב (BPM) בתפריט'}">ספירה</button><button id="metroT" class="btn ${metro.on?'on':''}" aria-pressed="${metro.on}" ${bpmOf(s.id)?'':'disabled'}><span class="beat" aria-hidden="true"></span>מטרונום</button><button id="filmT" class="btn">סרט</button>${fixBtn}${editBtn}</div>
@@ -559,7 +563,7 @@ function markPlayed(id){
 function openSong(id, opts={}){
   if(!byId(id)) return;
   if(st.cur !== id){ st.doc = 0; st.page = 0; st.fix = false; fixSel = null; }
-  st.cur = id; stopScroll();
+  st.cur = id; stopScroll(); setPicking(false);
   const hash = '#song-'+id;
   if(opts.push && location.hash !== hash){ history.pushState({song:id}, '', hash); navDepth++; }
   else if(!opts.fromHistory && opts.read !== false && location.hash !== hash) history.replaceState({song:id}, '', hash);
@@ -617,7 +621,7 @@ function step(t){
 /* Full-screen reading: only the lyrics and the bar; song list, header and chord tools are hidden. */
 function setStage(on){
   st.stage = on; if(on) st.fix = false;
-  document.body.classList.toggle('stage', on);
+  document.body.classList.toggle('stage', on); setPicking(false);
   const el = document.documentElement;
   try {
     if(on && !document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(()=>{});
@@ -625,19 +629,29 @@ function setStage(on){
   } catch { /* full screen is optional */ }
   if(st.cur) drawSheet(true);
 }
+/* In full screen the song list is hidden; "שירים" brings it in over the song until a song is picked. */
+function setPicking(on){
+  document.body.classList.toggle('picking', !!on);
+  const b = $('#pickT'); if(b) b.setAttribute('aria-expanded', String(!!on));
+  if(on) setTimeout(()=>$('#q')?.focus(), 0);
+}
 function speedLabel(id){ return durMap[id] ? 'לפי אורך' : 'מהירות '+(spdMap[id]||SPD_DEFAULT); }
 function nudgeSpeed(d){
   const id = st.cur; if(!id) return;
   if(durMap[id]) return toast('הגלילה מותאמת לאורך השיר. מחקו את האורך ב"תצוגה" כדי לקבוע מהירות.');
   const v = Math.max(1, Math.min(SPD_MAX, (spdMap[id]||SPD_DEFAULT)+d));
-  spdMap[id]=v; LS.set('spd2',spdMap);
+  if(v === SPD_DEFAULT) delete spdMap[id]; else spdMap[id]=v; LS.set('spd3',spdMap);
   const el=$('#spV'); if(el) el.textContent=speedLabel(id);
 }
 function scrollRate(el){
   const dur = durMap[st.cur];
   const doc = viewFor(st.cur)==='source' && srcCache.docs?.[st.doc];
   if(dur) return Math.max(0, el.scrollHeight - el.clientHeight - scrollStart) / (dur / (doc ? doc.pages.length : 1));
-  return speedPx(spdMap[st.cur]||SPD_DEFAULT) * (st.practice ? 0.7 : 1);
+  /* No length given: spread what is left below the screen over a typical song (or the
+     rest of it once scrolling resumes part-way), then apply the song's own +/- steps. */
+  const pages = doc ? doc.pages.length : 1, total = Math.max(1, el.scrollHeight - el.clientHeight);
+  const left = Math.max(0, total - scrollStart), sec = Setlist.SONG_SEC / pages * Math.max(.25, left / total);
+  return Math.max(4, left / sec) * speedFactor(spdMap[st.cur]||SPD_DEFAULT) * (st.practice ? 0.7 : 1);
 }
 async function advanceScroll(){
   const doc = viewFor(st.cur)==='source' && srcCache.docs?.[st.doc];
@@ -1264,7 +1278,7 @@ document.addEventListener('click', e=>{
     autoT(){ st.auto=!st.auto; LS.set('auto', st.auto); drawSheet(true); toast(st.auto ? 'בסוף שיר בסטליסט עוברים לשיר הבא' : 'מעבר אוטומטי כבוי'); },
 
     jamT(){ toggleJam(s); }, edit: openEditor,
-    stageT(){ setStage(!st.stage); },
+    stageT(){ setStage(!st.stage); }, pickT(){ setPicking(!document.body.classList.contains('picking')); },
     filmT(){ openFilm(); },
     prevS(){ stepSong(-1); }, nextS(){ stepSong(1); },
     importBook(){ $('#book').showModal(); },
@@ -1314,7 +1328,6 @@ document.addEventListener('change', e=>{
 document.addEventListener('fullscreenchange', ()=>{ if(!document.fullscreenElement && st.stage) setStage(false); });
 narrow.addEventListener('change', ()=>{ if(st.cur){ stopScroll(); drawSheet(true); } });
 compactQ.addEventListener('change', ()=>{ if(st.cur) drawSheet(true); });
-wide.addEventListener('change', ()=>{ if(st.cur && st.two == null) drawSheet(true); });
 $('#ed').addEventListener('cancel', e=>{ e.preventDefault(); closeEditor(); });
 
 /* Tabs: arrow keys move between them, forward in the reading direction. */
@@ -1563,6 +1576,7 @@ window.addEventListener('resize', ()=>{ if(film.on){ const f = film.o / film.len
 /* Keys and page-turner pedals drive the song wherever the focus was left by a tap.
    A button reached with the keyboard (focus-visible) still takes Space and Enter itself. */
 document.addEventListener('keydown', e=>{
+  if(e.key==='Escape' && document.body.classList.contains('picking') && !document.querySelector('dialog[open]')){ setPicking(false); $('#pickT')?.focus(); return; }
   if(e.target.closest('input,textarea,select,dialog') || document.querySelector('dialog[open]')) return;
   if(e.key==='Escape' && st.stage){ setStage(false); return; }
   if(st.fix && (e.ctrlKey || e.metaKey) && e.key==='z'){ e.preventDefault(); return fixUndoLast(); }
@@ -1733,4 +1747,8 @@ refreshSources().then(()=>{
 if('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')){
   window.addEventListener('load', ()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
 }
+/* A tap outside the song list closes it again. */
+document.addEventListener('pointerdown', e=>{
+  if(document.body.classList.contains('picking') && !e.target.closest('#side,#pickT,dialog,.toast')) setPicking(false);
+}, true);
 })();
