@@ -596,3 +596,7 @@ body.filming {overflow:hidden}
 .scrollbtn:hover {background:var(--raise,#f0ebe2); color:var(--accent)}
 .settingsbox {width:min(300px,86vw); max-height:min(76vh,640px); overflow:auto}
 @media (max-width:700px){.head {padding:6px 14px}.head h1 {font-size:1.35rem}.songline {flex-wrap:wrap}}
+
+/* Full screen: "שירים" slides the song list in over the song; picking a song closes it. */
+body.stage.picking .side {display:flex !important; position:fixed; z-index:30; inset-block:0; inset-inline-start:0; width:min(420px,92vw); padding-top:14px; box-shadow:0 0 0 100vmax #0000008c, 0 10px 40px #000a}
+body.stage.picking .side .event {display:none}
