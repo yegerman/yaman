@@ -56,3 +56,11 @@ test('resting familiar songs do not turn the evening into new songs', () => {
     assert.ok(r.mix.fresh <= quota, `seed ${seed}: ${JSON.stringify(r.mix)} of ${r.ids.length}`);
   }
 });
+
+test('long songs do not push the evening far past three hours', () => {
+  const songs = catalog(), long = new Set(songs.filter((s, i) => i % 3 === 0).map(s => s.id));
+  for (const seed of [1, 3, 5, 7]) {
+    const r = S.plan(songs, { rand: seeded(seed), durOf: id => (long.has(id) ? 1200 : 0) });
+    assert.ok(Math.abs(r.seconds - 180 * 60) <= 10 * 60, `seed ${seed}: ${Math.round(r.seconds / 60)} min`);
+  }
+});

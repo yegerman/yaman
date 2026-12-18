@@ -388,7 +388,7 @@ function render(text, n, nm, used, fix){
     }
     if(chordLine(line)){
       const nx = L[i+1];
-      if(nx && nx.trim() && section(nx)===null && !chordLine(nx) && !/\[[^\]]+\]/.test(nx)){
+      if(nx && nx.trim() && section(nx)===null && !chordLine(nx) && !isTab(nx) && !/\[[^\]]+\]/.test(nx)){
         out.push(`<div class="pairs"><div class="pair"><div class="cl">${chordSpans(line,n,nm,used)}</div><div class="ly">${esc(nx)}</div></div></div>`); i++;
       } else {
         const row = line.includes('|') ? barsHtml(line,n,nm,used) : `<div class="cl" dir="ltr">${chordSpans(line,n,nm,used)}</div>`;
@@ -1061,7 +1061,7 @@ document.addEventListener('change', e=>{
     const v = e.target.value.trim(), sec = parseDur(v);
     if(v && !sec){ toast('אורך שיר בדקות ושניות, למשל 3:45'); e.target.value = fmtDur(durMap[st.cur]); return; }
     if(sec) durMap[st.cur]=sec; else delete durMap[st.cur];
-    LS.set('dur',durMap); drawSheet(true);
+    LS.set('dur',durMap); drawSheet(true); drawList();
     toast(sec ? `הגלילה תימשך ${fmtDur(sec)} דקות` : 'הגלילה חזרה למהירות הידנית');
   }
   if(e.target.id==='srcDoc'){ stopScroll(); st.doc=+e.target.value; st.page=0; drawSource(); }
@@ -1093,6 +1093,11 @@ document.addEventListener('keydown', e=>{
   if(e.key==='PageDown' || e.key==='PageUp'){ e.preventDefault(); return pageTurn(e.key==='PageDown' ? 1 : -1); }
   if(e.key===' ' && !e.target.closest('button,summary,a')){ e.preventDefault(); st.scrolling?stopScroll():startScroll(); }
 });
+/* Going back a scanned page starts at its bottom, once its image has a height. */
+function toPageEnd(el){
+  const img = $('#srcpane img'), go = ()=>{ el.scrollTop = el.scrollHeight; };
+  if(!img || img.complete) go(); else img.addEventListener('load', go, {once:true});
+}
 function jamStep(d){ const i = jam.indexOf(st.cur), id = i>=0 && jam[i+d]; if(id) openSong(id, {noListScroll:true}); }
 /* A screen at a time; at the edge of a scanned page the next page, and past the last one the next song. */
 function pageTurn(d){
@@ -1101,7 +1106,7 @@ function pageTurn(d){
   const el = $('#sheet'), bar = el.querySelector('.bar'), step = el.clientHeight - (bar ? bar.offsetHeight : 0) - 60;
   const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 4, atTop = el.scrollTop <= 4;
   if(d > 0 && atEnd){ if(st.page < pages-1){ turnPage(1); el.scrollTop = 0; return; } return jamStep(1); }
-  if(d < 0 && atTop){ if(src && st.page > 0){ turnPage(-1); el.scrollTop = 0; return; } return jamStep(-1); }
+  if(d < 0 && atTop){ if(src && st.page > 0){ turnPage(-1); toPageEnd(el); return; } return jamStep(-1); }
   el.scrollTop += d*Math.max(120, step);
 }
 $('#sheet').addEventListener('wheel', ()=>{ if(st.scrolling){ acc=0; } }, {passive:true});

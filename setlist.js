@@ -134,7 +134,9 @@
       const t = Math.min(1, seconds / budget), want = targetEnergy(t);
       const slotKind = kinds[Math.min(i, kinds.length - 1)];
       const last = out.slice(-2), recentArtists = out.slice(-6).map(x => x.s.artist);
-      const cand = items.filter(x => !used.has(x.s.id)).map(x => {
+      /* Only songs that bring the evening closer to its length, not past it by more than they help. */
+      const left = budget - seconds;
+      const cand = items.filter(x => !used.has(x.s.id) && x.sec < 2 * left).map(x => {
         const d = Math.abs(x.e - want);
         let w = [1, 0.15, 0.02][d];
         w *= recency(x.s.id, x.k, h);
