@@ -14,5 +14,9 @@ module.exports = [
       'no-undef': 'error', 'no-unused-vars': ['warn', { args: 'none' }], 'no-redeclare': 'error', 'no-dupe-keys': 'error',
       'no-unreachable': 'error', 'no-self-assign': 'error', 'eqeqeq': ['warn', 'smart'], 'no-empty': ['error', { allowEmptyCatch: true }]
     }
+  },
+  {
+    files: ['worker.js', 'functions/**/*.js'],
+    languageOptions: { sourceType: 'module', globals: { TextEncoder: 'readonly', Response: 'readonly' } }
   }
 ];
