@@ -1,0 +1,17 @@
+# Not served as part of the website.
+.git
+.github
+.assetsignore
+.editorconfig
+.gitignore
+node_modules
+tests
+tools
+functions
+worker.js
+wrangler.jsonc
+eslint.config.js
+*.md
+server.js
+package.json
+package-lock.json

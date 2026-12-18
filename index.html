@@ -3,27 +3,42 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>חדר הג׳אם · דא יאמן וחסרי הרגש</title><meta name="theme-color" content="#201d1a">
-<link rel="stylesheet" href="styles.css">
+<title>חדר הג׳אם · דא יאמן וחסרי הרגש</title>
+<meta name="theme-color" content="#0a0a0b">
+<meta name="description" content="חדר הג׳אם של דא יאמן וחסרי הרגש: שירים עם אקורדים, סטליסט לערב והקלטות מהג׳אמים. פותחים ומנגנים, בלי הרשמה.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="חדר הג׳אם · דא יאמן וחסרי הרגש">
+<meta property="og:description" content="שירים עם אקורדים, סטליסט לערב והקלטות מהג׳אמים.">
+<meta property="og:image" content="https://yaman.likethepros.ai/assets/og.jpg">
+<meta property="og:locale" content="he_IL">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css?v=2026.12.18">
 </head>
 <body>
 <header class="top">
 <div class="record" aria-hidden="true"><i></i></div><div class="brandwrap"><p class="brand">דא יאמן וחסרי הרגש</p><span>חדר הג׳אם</span><a class="about-link" href="about.html">מי אנחנו</a></div>
-<div class="tools"><button class="tb" id="rand">שיר בהפתעה</button><button class="tb primary" id="newSong">＋ שיר חדש</button></div>
+<div class="tools"><button class="tb" id="rand">שיר בהפתעה</button><button class="tb primary" id="newSong"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg> שיר חדש</button></div>
 </header>
 <main>
   <aside class="side" id="side">
     <div class="tabs" role="tablist" aria-label="בחירת ספרייה, סטליסט או הקלטות">
-      <button class="tab on" id="tLib" role="tab">כל השירים</button>
-      <button class="tab" id="tJam" role="tab">הסטליסט <span id="jc"></span></button>
-      <button class="tab" id="tRec" role="tab">הקלטות</button>
+      <button class="tab on" id="tLib" role="tab" aria-controls="panel">כל השירים</button>
+      <button class="tab" id="tJam" role="tab" aria-controls="panel">הסטליסט <span id="jc" class="count-badge"></span></button>
+      <button class="tab" id="tRec" role="tab" aria-controls="panel">הקלטות</button>
     </div>
+    <div class="panel" id="panel" role="tabpanel" aria-labelledby="tLib">
     <div class="find" id="findBox">
       <input id="q" type="search" aria-label="חיפוש שיר או אמן" placeholder="חיפוש שיר או אמן…" autocomplete="off">
       <div class="chips" id="chips"></div>
+      <label class="sortbox" id="sortBox">מיון<select id="sort"></select></label>
     </div>
     <div class="meta"><span id="count"></span><span class="metalinks"><button id="importBook">ייבוא ספר שירים</button><button id="srcOpen">דפי מקור</button></span></div>
     <ul class="list" id="list"></ul>
+    </div>
   </aside>
   <section class="sheetwrap" id="wrap">
     <div class="sheet" id="sheet"></div>
@@ -36,6 +51,7 @@
     <label>סולם<input id="edKey" placeholder="למשל Am"></label>
     <label>קאפו<input id="edCapo" type="number" min="0" max="11" placeholder="0"></label>
   </div>
+  <label>הערה לשיר<input id="edNote" maxlength="160" autocomplete="off" placeholder="למשל: פתיחה בגיטרה לבד, פזמון אחרון פעמיים"></label>
   <label>אקורדים ומילים<textarea maxlength="60000" id="edText" spellcheck="false"></textarea></label>
   <p class="hint">אפשר להדביק דף שיר שיש לכם רשות להשתמש בו (שורת אקורדים מעל שורת מילים), או לכתוב בפורמט ChordPro: <code>[Am]שורה של [G]שיר</code>. שורה שמתחילה ב-<code>#</code> היא כותרת קטע, למשל <code># פזמון</code>. תיבות: <code>| Am | C | G |</code></p>
   <div class="r" style="justify-content:flex-end;flex:none">
@@ -81,6 +97,7 @@
 <dialog id="book"><div class="dlg"><h2>ייבוא דפי נגינה</h2>
 <p>בחרו קובצי ChordPro או טקסט שיש לכם רשות להשתמש בהם. הדפים נשמרים בדפדפן הזה ומותאמים לשירים בספרייה לפי שם השיר והאמן.</p>
 <p class="hint">בקובץ עם כמה שירים, התחילו כל שיר ב־<bdi>{title: שם השיר}</bdi>. לשירים עם שם זהה הוסיפו גם <bdi>{artist: שם האמן}</bdi>. הייבוא שומר על העריכות שכבר עשיתם.</p>
+<label class="check"><input type="checkbox" id="bookOver"> להחליף עריכות שכבר יש בדפדפן (למשל כשטוענים קובץ תיקונים מעודכן)</label>
 <label>בחירת קבצים<input id="bookFiles" type="file" accept=".cho,.chopro,.chordpro,.pro,.txt,text/plain" multiple></label>
 <p id="importResult" role="status"></p><button id="doneImport" class="btn">סגירה</button></div></dialog>
 <dialog id="srcDlg"><div class="dlg"><h2>דפי מקור</h2>
@@ -89,12 +106,24 @@
 <label>בחירת קבצים<input id="srcFiles" type="file" accept=".json,application/json" multiple></label>
 <p id="srcResult" role="status"></p>
 <div class="r" style="justify-content:flex-end;flex:none"><button id="srcClear" class="btn" hidden>מחיקת דפי המקור מהדפדפן</button><button id="srcDone" class="btn">סגירה</button></div></div></dialog>
+<dialog id="shareDlg"><div class="dlg"><h2>שיתוף הסטליסט</h2>
+<p>מי שפותח את הקישור או סורק את הקוד מקבל את הסטליסט בסדר הזה, בלי הרשמה.</p>
+<div class="qr" id="shQr"></div>
+<label>קישור<input id="shLink" dir="ltr" readonly></label>
+<p class="hint" id="shInfo"></p>
+<div class="r" style="justify-content:flex-end;flex:none"><button type="button" class="btn" id="shNative" hidden>שיתוף…</button><button type="button" class="btn" id="shCopy">העתקת הקישור</button><button type="button" class="btn red" id="shDone">סגירה</button></div></div></dialog>
+<dialog id="setDlg"><div class="dlg"><h2>קיבלתם סטליסט</h2>
+<p id="setInfo"></p><p class="hint" id="setMine"></p>
+<div class="r" style="justify-content:flex-end;flex:none"><button type="button" class="btn" id="setSkip">לא עכשיו</button><button type="button" class="btn red" id="setLoad">טעינת הסטליסט</button></div></div></dialog>
 <div class="toast" role="status" id="toast"></div>
 
-<script src="sources.js"></script>
-<script src="jams.js"></script>
-<script src="recordings.js"></script>
-<script src="charts.js"></script>
-<script src="app.js"></script>
+<script src="chords.js?v=2026.12.18"></script>
+<script src="songs.js?v=2026.12.18"></script>
+<script src="sources.js?v=2026.12.18"></script>
+<script src="jams.js?v=2026.12.18"></script>
+<script src="recordings.js?v=2026.12.18"></script>
+<script src="charts.js?v=2026.12.18"></script>
+<script src="setlist.js?v=2026.12.18"></script>
+<script src="app.js?v=2026.12.18"></script>
 </body>
 </html>

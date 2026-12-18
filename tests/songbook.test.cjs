@@ -4,9 +4,10 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
+const Chords = require('../chords.js');
 function loadImport(charts = {}) {
   const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
-  const start = app.indexOf('function parseSongbook(');
+  const start = app.indexOf('function importBooks(');
   const end = app.indexOf("$('#bookFiles').addEventListener", start);
   assert.ok(start >= 0 && end > start);
   const calls = { writes: [], opened: [], status: { textContent: '' } };
@@ -18,12 +19,13 @@ function loadImport(charts = {}) {
       { id: 'c', title: 'Another Song', artist: 'Test Artist' }
     ],
     norm: s => s.toLowerCase().trim(),
-    localStorage: { setItem: (k, v) => calls.writes.push([k, JSON.parse(v)]) },
+    parseSongbook: Chords.parseSongbook,
+    LS: { set: (k, v) => { calls.writes.push(['jb-' + k, JSON.parse(JSON.stringify(v))]); return true; } },
     openSong: id => calls.opened.push(id),
     $: () => calls.status
   };
   vm.runInNewContext(app.slice(start, end), sandbox);
-  return { ...calls, run: sandbox.importBooks, parse: sandbox.parseSongbook };
+  return { ...calls, run: (files, over) => sandbox.importBooks(files, over), parse: Chords.parseSongbook };
 }
 
 test('parses multi-song files with CRLF, key, and capo', () => {
@@ -48,6 +50,12 @@ test('matches by artist, skips ambiguous names and preserves existing edits', as
   assert.equal(saved.c.t, 'My existing edit');
 });
 
+test('an import of updated fixes can replace existing edits when asked', async () => {
+  const { run, writes } = loadImport({ c: { t: 'Old edit' } });
+  await run([{ name: 'fixes.cho', text: async () => '{title: Another Song}\n{artist: Test Artist}\n[G]Newer fix' }], true);
+  assert.equal(writes[0][1].c.t, '[G]Newer fix');
+});
+
 /* ---------- local source pages (synthetic data only) ---------- */
 function loadSources() {
   const sandbox = {};
@@ -55,7 +63,7 @@ function loadSources() {
   return sandbox.SourcePages;
 }
 const b64 = bytes => Buffer.from(bytes).toString('base64');
-const atob = s => Buffer.from(s, 'base64').toString('binary');
+const decode64 = s => Buffer.from(s, 'base64').toString('binary');
 const fakeWebp = b64([0x52, 0x49, 0x46, 0x46, 8, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20]);
 const fakePng = 'data:image/png;base64,' + b64([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
 const norm = s => String(s).toLowerCase().trim();
@@ -65,13 +73,13 @@ test('reads a source package and keeps inline images only', () => {
   const pkg = SP.parsePackage([
     { 'e3': [{ label: 'Synthetic deck', start: 4, end: 6, pages: [fakeWebp, fakePng, 'https://example.com/page.webp'] }] },
     [{ id: 'book-t1', title: 'Synthetic Song', artist: 'Nobody', lang: 'en' }, { id: 'bad id!', title: 'x' }]
-  ], atob);
+  ], decode64);
   assert.equal(pkg.songs.length, 1);
   assert.equal(pkg.sources.e3[0].pages.length, 2);
   assert.equal(pkg.sources.e3[0].pages[0].type, 'image/webp');
   assert.equal(pkg.sources.e3[0].pages[1].type, 'image/png');
   assert.equal(pkg.stats.bad, 2);
-  assert.equal(SP.decodePage('javascript:alert(1)', atob), null);
+  assert.equal(SP.decodePage('javascript:alert(1)', decode64), null);
 });
 
 test('plans an import without touching the library or personal charts', () => {
@@ -115,7 +123,7 @@ function appSection(start, end, sandbox) {
 }
 
 test('duration rejects invalid seconds and accepts supported song lengths', () => {
-  const sandbox = appSection('const fmtDur', 'let st =', {});
+  const sandbox = appSection('const fmtDur', 'const narrow', {});
   assert.equal(sandbox.parseDur('3:45'), 225);
   assert.equal(sandbox.parseDur('3'), 180);
   assert.equal(sandbox.parseDur('3:99'), 0);
@@ -127,9 +135,9 @@ test('failed chart save keeps the editor open and preserves the previous chart',
   const previous = {a:{t:'Existing chart'}};
   const fields = {
     '#edText':{value:'Replacement chart'}, '#edKey':{value:'Am'},
-    '#edCapo':{value:'0'}, '#ed':{close(){ throw new Error('Must stay open'); }}
+    '#edCapo':{value:'0'}, '#edNote':{value:''}, '#ed':{close(){ throw new Error('Must stay open'); }}
   };
-  const sandbox = appSection('async function saveChart', 'async function resetChart', {
+  const sandbox = appSection('function saveChart', 'function resetChart', {
     st:{cur:'a'}, localCharts:previous, $:key=>fields[key],
     LS:{set:()=>false}, toast(){throw new Error('Must not report success');}
   });
@@ -160,7 +168,7 @@ test('scrolling advances through source pages and stops after the final page', a
   const sheet = {scrollTop:0, getBoundingClientRect:()=>({top:0}), querySelector:()=>({offsetHeight:40})};
   let rendered=0, stopped=0;
   const sandbox = {
-    st:{cur:'a',doc:0,page:0,scrolling:true}, srcCache:{docs:[{pages:['one','two']}]},
+    st:{cur:'a',doc:0,page:0,scrolling:true}, jam:[], srcCache:{docs:[{pages:['one','two']}]},
     viewFor:()=> 'source', durMap:{}, spdMap:{},
     $:key=>key==='#sheet'?sheet:key==='#srcpane'?{getBoundingClientRect:()=>({top:100})}:
       key==='#srcpane img'?{decode:async()=>{}}:null,
@@ -234,4 +242,12 @@ test('the published index file parses and lists only audio with Drive ids', () =
   assert.ok(data.files.length > 0);
   const J = loadJams();
   assert.equal(J.fromIndex(data).length, data.files.length);
+});
+
+test('guitar tab lines are recognized and bar rows are not', () => {
+  const sb = Chords;
+  assert.ok(sb.isTab('B|---3---2---|'));
+  assert.match(Chords.render('e|---0---|\nB|---1---|\nG|---0---|', 0, Chords.SH, new Set()), /<pre class="gtab"[^>]*>e\|---0---\|\nB\|---1---\|\nG\|---0---\|<\/pre>/);
+  assert.equal(sb.tabLine('| -------0----- | E'), 'E|-------0-----|');
+  for (const l of ['| Am G | F E |', '|: Am | G :| x2', 'Am | G | F', 'בית | פזמון']) assert.equal(sb.isTab(l), false, l);
 });
