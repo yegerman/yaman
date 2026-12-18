@@ -191,6 +191,12 @@
     const m = line.match(TAB), name = m[1] || m[3] || '';
     return name + '|' + m[2].trim().replace(/\|+$/, '') + '|';
   }
+  /* The run of tab lines starting at i, cleaned, or null. A lone "|------|" divider is
+     not tab: it takes four string lines in a row, or a string name on one of them. */
+  function tabRun(L, i) {
+    const rows = []; for (let j = i; j < L.length && isTab(L[j]); j++) rows.push(L[j]);
+    return rows.length >= 4 || rows.some(r => { const m = r.match(TAB); return m[1] || m[3]; }) ? rows.map(tabLine) : null;
+  }
   /* Renders a chart to HTML. fix, when given, supplies the chord-fixing markup:
      {line(i, line, used), ins(i), instr(i, rowHtml)}. */
   function render(text, n, nm, used, fix) {
@@ -199,8 +205,9 @@
     for (let i = 0; i < L.length; i++) {
       const line = L[i];
       if (!line.trim()) { out.push('<div class="sp"></div>'); continue; }
-      if (isTab(line)) {
-        const rows = []; while (i < L.length && isTab(L[i])) rows.push(tabLine(L[i++])); i--;
+      const rows = isTab(line) && tabRun(L, i);
+      if (rows) {
+        i += rows.length - 1;
         out.push(`<pre class="gtab" dir="ltr" tabindex="0" aria-label="טאב לגיטרה">${esc(rows.join('\n'))}</pre>`); continue;
       }
       const sec = section(line);
@@ -218,7 +225,7 @@
       }
       if (chordLine(line)) {
         const nx = L[i + 1];
-        if (nx && nx.trim() && section(nx) === null && !chordLine(nx) && !isTab(nx) && !/\[[^\]]+\]/.test(nx)) {
+        if (nx && nx.trim() && section(nx) === null && !chordLine(nx) && !tabRun(L, i + 1) && !/\[[^\]]+\]/.test(nx)) {
           out.push(`<div class="pairs"><div class="pair"><div class="cl">${chordSpans(line, n, nm, used)}</div><div class="ly">${esc(nx)}</div></div></div>`); i++;
         } else {
           const row = line.includes('|') ? barsHtml(line, n, nm, used) : `<div class="cl" dir="ltr">${chordSpans(line, n, nm, used)}</div>`;
@@ -616,7 +623,7 @@
     return { text: T, moves, shift: best.k, matched: { chords: best.pairs.length, of: cc.length, words: timed.length, ofWords: cw.length } };
   }
 
-  const api = { esc, SH, FL, MX, IDX, CRE, isChord, names, tp, detectKey, shape, box, section, chordLine, chordSpans, barsHtml, isTab, tabLine, render, splitLine, joinLine, barRow, parseSongbook, toChordPro, norm, partKind, lyricStanzas, mergeLyrics, chordTones, voicing, boxFor, toNumeral, bassNote, capoAdvice, songMap, chartChords, evName, lyricLines, placeChords };
+  const api = { esc, SH, FL, MX, IDX, CRE, isChord, names, tp, detectKey, shape, box, section, chordLine, chordSpans, barsHtml, isTab, tabLine, tabRun, render, splitLine, joinLine, barRow, parseSongbook, toChordPro, norm, partKind, lyricStanzas, mergeLyrics, chordTones, voicing, boxFor, toNumeral, bassNote, capoAdvice, songMap, chartChords, evName, lyricLines, placeChords };
   root.Chords = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

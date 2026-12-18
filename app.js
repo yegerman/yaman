@@ -547,6 +547,18 @@ function navHtml(i, L = jam){
 
 /* ---------- navigation: every song open is a history step, so Back returns ---------- */
 let navDepth = 0;
+/* A song counts as played (planner history and the jam log) once it has stayed open on
+   screen for a while, not when it is only opened to check the list or restored on reload. */
+const PLAYED_AFTER = 90000;
+let playTimer = 0;
+function markPlayed(id){
+  clearTimeout(playTimer);
+  playTimer = setTimeout(()=>{
+    if(st.cur !== id || document.hidden) return;
+    if(jam.includes(id)){ jamHist = Setlist.record(jamHist, today(), id); LS.set('hist', jamHist); }
+    noteLog(id);
+  }, PLAYED_AFTER);
+}
 function openSong(id, opts={}){
   if(!byId(id)) return;
   if(st.cur !== id){ st.doc = 0; st.page = 0; st.fix = false; fixSel = null; }
@@ -556,11 +568,10 @@ function openSong(id, opts={}){
   else if(!opts.fromHistory && opts.read !== false && location.hash !== hash) history.replaceState({song:id}, '', hash);
   if(opts.read !== false){ document.body.classList.add('reading'); keepAwake(true); }
   if(id !== PRACTICE.id){ const o = opens[id] || {n:0}; opens = {...opens, [id]:{n:o.n+1, at:Date.now()}}; LS.set('opens', opens); }
-  if(jam.includes(id)){ jamHist = Setlist.record(jamHist, today(), id); LS.set('hist', jamHist); }
+  markPlayed(id);
   drawSheet(); drawList();
   const r = document.querySelector('.row.cur'); if(r && !opts.noListScroll) r.scrollIntoView({block:'nearest'});
   if(!opts.fromLive) liveSend();
-  noteLog(id);
 }
 /* Back to the library: on phones the list replaces the song. */
 function showList(){
@@ -684,12 +695,14 @@ function pedal(dir){
   const chart = document.querySelector('.chartpane'), src = !!(chart && chart.hidden);
   const pages = src && srcCache.docs && srcCache.docs[st.doc] ? srcCache.docs[st.doc].pages.length : 0;
   if(dir > 0 && atEnd){ if(st.page < pages-1){ turnPage(1); el.scrollTop = 0; return; } return stepSong(1); }
-  if(dir < 0 && atTop){ if(src && st.page > 0){ turnPage(-1); toPageEnd(el); return; } return stepSong(-1); }
+  /* Back past the top opens the previous song at its end, where the band left it. */
+  if(dir < 0 && atTop){ if(src && st.page > 0){ turnPage(-1); toPageEnd(el); return; } if(stepSong(-1)) toPageEnd(el); return; }
   el.scrollBy({top: dir * pageH * 0.85, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'});
 }
 function stepSong(dir){
   const L = setList(), i = L.indexOf(st.cur); if(i < 0) return;
   const id = L[i + dir]; if(id) openSong(id, {push:true});
+  return !!id;
 }
 
 /* ---------- live: the leader opens a song, everyone who follows gets it ---------- */
@@ -958,7 +971,9 @@ function printEvening(){
 }
 
 /* ---------- jam queue ---------- */
-function saveJam(){
+function saveJam(keepUndo){
+  /* Any other change to the list retires a pending undo, so it can't bring an older list back over it. */
+  if(!keepUndo && toastAction){ toastAction = null; $('#toast').querySelector('#toastAct')?.remove(); $('#toast').classList.remove('act'); }
   LS.set('jam', jam); drawList(); liveSend();
   if(st.cur) drawSheet(true);
 }
@@ -1034,7 +1049,7 @@ function breakRows(){
 }
 /* Replace the setlist and offer to take it back. */
 function setJam(next, msg){
-  const prev = jam.slice(); jam = next; saveJam();
+  const prev = jam.slice(); jam = next; saveJam(true);
   toast(msg, {label:'ביטול', fn(){ jam = prev; saveJam(); toast('הסטליסט חזר'); }});
 }
 /* A three-hour evening: energy arc, mostly songs the band plays a lot, a few new ones, nothing from the last jams. */
@@ -1565,8 +1580,10 @@ document.addEventListener('keydown', e=>{
   const ctl = e.target.closest('button,summary,a');
   const viaKeyboard = ctl && !pointerFocus;
   if(viaKeyboard && (e.key===' ' || e.key==='Enter')) return;
-  /* A focused guitar tab keeps the arrows for panning sideways. */
-  if((e.key==='ArrowLeft' || e.key==='ArrowRight') && e.target.closest('.gtab')) return;
+  /* A focused tab, scanned page or chord row keeps the arrows for panning sideways. */
+  if((e.key==='ArrowLeft' || e.key==='ArrowRight') && e.target.closest('.gtab,.srcpage,.pairs')) return;
+  /* Pedals leave the song list alone, and do nothing while the phone shows the list instead of the song. */
+  if((e.key==='PageDown' || e.key==='PageUp') && (e.target.closest('.side') || !$('#sheet').offsetParent)) return;
   let handled = true;
   switch(e.key){
     case '+': case '=': nudgeSpeed(1); break;
@@ -1574,8 +1591,9 @@ document.addEventListener('keydown', e=>{
     case ' ': st.scrolling ? stopScroll() : startScroll(); break;
     case 'PageDown': pedal(1); break;
     case 'PageUp': pedal(-1); break;
-    case 'ArrowLeft': stepSong(isRtl() ? 1 : -1); break;
-    case 'ArrowRight': stepSong(isRtl() ? -1 : 1); break;
+    /* Arrows change song only when there is one to go to; otherwise they scroll as usual. */
+    case 'ArrowLeft': handled = stepSong(isRtl() ? 1 : -1); break;
+    case 'ArrowRight': handled = stepSong(isRtl() ? -1 : 1); break;
     default: handled = false;
   }
   if(handled){ e.preventDefault(); if(ctl && !viaKeyboard) ctl.blur(); }
