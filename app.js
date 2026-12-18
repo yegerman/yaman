@@ -2,7 +2,7 @@
    Chord logic lives in chords.js, the catalog in songs.js and the band charts in charts.js. */
 (function () {
 'use strict';
-const C = window.Chords;
+const C = window.Chords, Setlist = window.Setlist;
 const { esc, isChord, names, tp, box, section, chordLine, splitLine, joinLine, barRow, parseSongbook, toChordPro, norm, detectKey } = C;
 
 /* Chord skeletons only: no lyrics. Lyrics are added by the band in the editor. */
@@ -46,6 +46,8 @@ const baseIds = new Set(base.map(s => s.id));
 let added = LS.get('songs', []);
 let localCharts = LS.get('charts', {});
 let jam = LS.get('jam', []);
+/* Songs played from the setlist, one entry per evening, so the next plan does not repeat them. */
+let jamHist = LS.get('hist', []);
 let trMap = LS.get('tr', {});
 /* Per-song scrolling: a saved speed, or the song's length so the page ends with the song. */
 /* Speed levels 1-12. Levels 1-2 are slower than anything before; older saved levels (1-10) move up by two. */
@@ -287,15 +289,25 @@ function visible(){
   }[st.sort] || (()=>0);
   return v.sort(by);
 }
-function rowHtml(s, i){
+/* one stroke icon set, 1em, drawn in the text colour */
+const ICON = Object.fromEntries(Object.entries({
+  up:'<path d="M6 15l6-6 6 6"/>', down:'<path d="M6 9l6 6 6-6"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>', plus:'<path d="M12 5v14M5 12h14"/>'
+}).map(([k,d])=>[k,`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`]));
+/* i: the row's place in the setlist (for moving it); num: the song's number when breaks sit between songs. */
+function rowHtml(s, i, num){
   const c = chartOf(s.id), inJam = jam.includes(s.id), lang = s.lang==='en' ? ' lang="en"' : '';
   const k = (c && c.t && c.t.trim() ? `<span class="bad k">${esc(c.k||'אקורדים')}</span>` : '')
     + (srcIds.has(s.id) ? ' <span class="bad src">מקור</span>' : '');
-  const lead = i!=null ? `<span class="jnum">${i+1}</span>` : '';
+  const lead = i!=null ? `<span class="jnum">${(num ?? i)+1}</span>` : '';
   const tail = i!=null
-    ? `<button class="mv" data-up="${i}">${ico('▲','העברה למעלה: '+esc(s.title))}</button><button class="mv" data-down="${i}">${ico('▼','העברה למטה: '+esc(s.title))}</button><button class="add in" data-rm="${esc(s.id)}">${ico('×','הסרה מהסטליסט: '+esc(s.title))}</button>`
-    : `<button class="add ${inJam?'in':''}" data-jam="${esc(s.id)}" title="${inJam?'כבר בסטליסט':'להוסיף לסטליסט של הערב'}">${ico(inJam?'✓':'+', (inJam?'בסטליסט: ':'הוספה לסטליסט: ')+esc(s.title))}</button>`;
-  return `<li class="row ${st.cur===s.id?'cur':''}">${lead}<button class="open" data-open="${esc(s.id)}"><b><bdi${lang}>${esc(s.title)}</bdi> ${k}</b><span${lang}>${esc(s.artist)}</span></button>${tail}</li>`;
+    ? `<button class="mv" data-up="${i}" aria-label="${esc(s.title)} למעלה" ${i?'':'disabled'}>${ICON.up}</button><button class="mv" data-down="${i}" aria-label="${esc(s.title)} למטה" ${i<jam.length-1?'':'disabled'}>${ICON.down}</button><button class="add in" data-rm="${esc(s.id)}" aria-label="להוריד את ${esc(s.title)} מהסטליסט">${ICON.x}</button>`
+    : `<button class="add ${inJam?'in':''}" data-jam="${esc(s.id)}" aria-label="${inJam?'בסטליסט':'להוסיף לסטליסט'}" title="${inJam?'כבר בסטליסט':'להוסיף לסטליסט של הערב'}">${inJam?ICON.check:ICON.plus}</button>`;
+  return `<li class="row ${i!=null?'tape':''} ${st.cur===s.id?'cur':''}">${lead}<button class="open" data-open="${esc(s.id)}"><b><bdi${lang}>${esc(s.title)}</bdi> ${k}</b><span${lang}>${i!=null ? energyMark(s.id) : ''}${esc(s.artist)}</span></button>${tail}</li>`;
+}
+function energyMark(id){
+  const e = Setlist.energyOf(id);
+  return `<i class="en" data-e="${e}" role="img" aria-label="${ENERGY_NAME[e]}" title="${ENERGY_NAME[e]}"><i></i><i></i><i></i></i>`;
 }
 function drawTabs(){
   for(const [id, tab] of [['tLib','lib'],['tJam','jam'],['tRec','rec']]){
@@ -306,7 +318,8 @@ function drawTabs(){
 }
 function drawList(){
   drawTabs();
-  $('#jc').textContent = jam.length ? String(jam.length) : '';
+  const nSongs = jam.filter(id => id !== BREAK).length;
+  $('#jc').textContent = nSongs ? String(nSongs) : '';
   $('#findBox').hidden = st.tab==='jam' || (st.tab==='rec' && !rec.jams.length);
   $('#chips').hidden = $('#sortBox').hidden = st.tab!=='lib';
   $('.metalinks').hidden = st.tab==='rec';
@@ -314,6 +327,7 @@ function drawList(){
   if($('#q').value !== qv) $('#q').value = qv;
   $('#q').placeholder = st.tab==='rec' ? 'חיפוש לפי תאריך או שם…' : 'חיפוש שיר או אמן…';
   $('#q').setAttribute('aria-label', st.tab==='rec' ? 'חיפוש הקלטה' : 'חיפוש שיר או אמן');
+  document.querySelector('.meta').hidden = st.tab==='jam';
   if(st.tab==='rec') return drawRec();
   if(st.tab==='lib'){
     if(st.f==='src' && !srcIds.size) st.f='all';
@@ -324,16 +338,9 @@ function drawList(){
     $('#list').innerHTML = v.length ? v.map(s=>rowHtml(s)).join('') : `<li class="empty">לא נמצא. אפשר להוסיף אותו עם "שיר חדש" למעלה.</li>`;
   } else {
     jam = jam.filter(id => id === BREAK || byId(id));
-    const songs = jam.filter(id => id !== BREAK), total = setTime(songs);
-    $('#count').textContent = songs.length ? `${songs.length} שירים בתור` + (total.sec ? ` · ${fmtDur(total.sec)}` : '') + (total.missing && total.sec ? ` (+${total.missing} בלי אורך)` : '') : '';
-    let setNo = 1, from = 0, rows = '';
-    jam.forEach((id, i)=>{
-      if(id !== BREAK){ rows += rowHtml(byId(id), i); return; }
-      const t = setTime(jam.slice(from, i).filter(x => x !== BREAK)); from = i + 1;
-      rows += `<li class="row brk"><span class="brkl">הפסקה · סוף סט ${setNo++}${t.sec ? ` · ${fmtDur(t.sec)}` : ''}</span><button class="mv" data-up="${i}">${ico('▲','העברה למעלה: הפסקה')}</button><button class="mv" data-down="${i}">${ico('▼','העברה למטה: הפסקה')}</button><button class="add in" data-rmi="${i}">${ico('×','הסרת ההפסקה')}</button></li>`;
-    });
-    $('#list').innerHTML = `<li class="jtools"><button class="btn red" id="jPlay" ${songs.length?'':'disabled'}>להתחיל מהראשון</button><button class="btn" id="jShare" ${songs.length?'':'disabled'}>שיתוף</button><button class="btn" id="jPrint" ${songs.length?'':'disabled'}>הדפסה</button><button class="btn" id="jBreak" ${songs.length?'':'disabled'}>＋ הפסקה</button><button class="btn" id="jShuf" ${songs.length>1?'':'disabled'}>ערבוב</button><button class="btn" id="jFill">להוסיף 5 אקראיים</button><button class="btn" id="jClear" ${jam.length?'':'disabled'}>ניקוי</button></li>`
-      + (songs.length ? rows : `<li class="empty">התור ריק. מוסיפים שירים עם + ברשימה או בדף השיר, והם מופיעים כאן לפי הסדר.</li>`)
+    const js = jam.filter(id => id !== BREAK).map(byId);
+    $('#count').textContent = '';
+    $('#list').innerHTML = jamTools(js) + (js.length ? jamRows(js) : `<li class="empty">הסטליסט ריק. "ג׳אם של 3 שעות" בונה ערב שלם, או מוסיפים שירים עם + ברשימה ובדף השיר.</li>`)
       + requestsHtml() + logHtml();
   }
 }
@@ -373,7 +380,7 @@ function drawSheet(keepScroll){
     <div class="head">
       <button class="back" id="back">ספריית שירים</button>
       <div class="songline"><div class="ttl"><h1 dir="auto" lang="${lang}">${esc(s.title)}</h1><div class="by" lang="${lang}">${esc(s.artist)}</div></div>
-      <button id="jamT" class="btn setbtn">${ji>=0?'✓ בסטליסט':'+ לסטליסט'}</button></div>
+      <button id="jamT" class="btn setbtn">${ji>=0?ICON.check+' בסטליסט':ICON.plus+' לסטליסט'}</button></div>${(()=>{ const nx = ji>=0 ? jam.slice(ji+1).find(x => x !== BREAK) : null; return nx && byId(nx) ? `<button class="next" data-open="${esc(nx)}"><span>הבא</span><b dir="auto">${esc(byId(nx).title)}</b></button>` : ''; })()}
       <div class="songinfo"><span class="chartkind">${credit}</span>${key && view!=='source'?`<span>${hasSrc?'סולם דף האקורדים':'סולם'} <b dir="ltr">${esc(key)}</b>${guessed&&!n?' <small>(משוער)</small>':''}</span>`:''}${capoAll && view!=='source'?`<span>קאפו ${capoAll}</span>`:''}${bpmOf(s.id)?`<span>${bpmOf(s.id)} BPM</span>`:''}${c?.note?`<span class="songnote">${esc(c.note)}</span>`:''}${c?.roles?`<span class="songnote">${esc(c.roles)}</span>`:''}</div>${map && view!=='source' ? `<div class="songmap" dir="auto">${esc(map)}</div>` : ''}
     </div>
     <div class="bar"><div class="ctl">${seg}
@@ -398,8 +405,9 @@ function drawSheet(keepScroll){
       <label for="themeSel">ערכת צבעים</label><select id="themeSel">${[['light','רגילה'],['dark','כהה'],['contrast','ניגודיות גבוהה']].map(([v,l])=>`<option value="${v}" ${st.theme===v?'selected':''}>${l}</option>`).join('')}</select>
       <button class="btn ${st.readable?'on':''}" aria-pressed="${!!st.readable}" id="fontT">גופן קריא</button>
       <label for="bpm">קצב (BPM)</label><span class="bpmrow"><input id="bpm" inputmode="numeric" autocomplete="off" placeholder="120" value="${bpmOf(s.id)||''}"><button class="btn" id="tapT">הקשה</button></span>
-      ${extrasHtml(s, c, advice, uc)}</div></details>
-    </div></div>
+      ${extrasHtml(s, c, advice, uc)}
+      <p class="hint">מקלדת ודוושה</p><p class="keys" dir="rtl"><kbd>רווח</kbd> גלילה · <kbd>←</kbd><kbd>→</kbd> שיר הבא/הקודם · <kbd>PgDn</kbd><kbd>PgUp</kbd> דוושה · <kbd>+</kbd><kbd>−</kbd> מהירות</p></div></details>
+    </div><p class="keys stagekeys" dir="rtl"><kbd>רווח</kbd> גלילה · <kbd>←</kbd><kbd>→</kbd> שיר הבא/הקודם · <kbd>PgDn</kbd><kbd>PgUp</kbd> דוושה · <kbd>+</kbd><kbd>−</kbd> מהירות</p></div>
     <div class="body view-${view}" style="--fs:${st.fs}px">
     ${hasSrc && view!=='chart' ? `<section class="srcpane" id="srcpane" aria-label="דף מקור"></section>` : ''}
     <div class="chartpane" ${view==='source'?'hidden':''}>
@@ -548,6 +556,7 @@ function openSong(id, opts={}){
   else if(!opts.fromHistory && opts.read !== false && location.hash !== hash) history.replaceState({song:id}, '', hash);
   if(opts.read !== false){ document.body.classList.add('reading'); keepAwake(true); }
   if(id !== PRACTICE.id){ const o = opens[id] || {n:0}; opens = {...opens, [id]:{n:o.n+1, at:Date.now()}}; LS.set('opens', opens); }
+  if(jam.includes(id)){ jamHist = Setlist.record(jamHist, today(), id); LS.set('hist', jamHist); }
   drawSheet(); drawList();
   const r = document.querySelector('.row.cur'); if(r && !opts.noListScroll) r.scrollIntoView({block:'nearest'});
   if(!opts.fromLive) liveSend();
@@ -671,8 +680,11 @@ function pedal(dir){
   if(st.pedal === 'song') return stepSong(dir);
   const el = $('#sheet'), bar = el.querySelector('.bar'), pageH = el.clientHeight - (bar ? bar.offsetHeight : 0);
   const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 4, atTop = el.scrollTop <= 2;
-  if(dir > 0 && atEnd) return stepSong(1);
-  if(dir < 0 && atTop) return stepSong(-1);
+  /* On scanned pages: at the edge of a page the next page, and past the last one the next song. */
+  const chart = document.querySelector('.chartpane'), src = !!(chart && chart.hidden);
+  const pages = src && srcCache.docs && srcCache.docs[st.doc] ? srcCache.docs[st.doc].pages.length : 0;
+  if(dir > 0 && atEnd){ if(st.page < pages-1){ turnPage(1); el.scrollTop = 0; return; } return stepSong(1); }
+  if(dir < 0 && atTop){ if(src && st.page > 0){ turnPage(-1); toPageEnd(el); return; } return stepSong(-1); }
   el.scrollBy({top: dir * pageH * 0.85, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'});
 }
 function stepSong(dir){
@@ -950,7 +962,7 @@ function saveJam(){
   LS.set('jam', jam); drawList(); liveSend();
   if(st.cur) drawSheet(true);
 }
-function toggleJam(id){ const i=jam.indexOf(id); if(i>=0) jam.splice(i,1); else jam.push(id); saveJam(); toast(i>=0?'ירד מהג׳אם':'נוסף לג׳אם של הערב'); }
+function toggleJam(id){ const i=jam.indexOf(id); if(i>=0) jam.splice(i,1); else jam.push(id); saveJam(); toast(i>=0?'ירד מהסטליסט':'נוסף לסטליסט'); }
 /* A setlist travels as a link: #set=id,id,id. Only songs every visitor has are included. */
 const shareable = id => baseIds.has(id) || id === PRACTICE.id;
 function setLink(){
@@ -984,6 +996,54 @@ function offerSet(ids){
   $('#setMine').textContent = jam.length ? `הסטליסט הנוכחי שלכם (${jam.length} שירים) יוחלף.` : '';
   $('#setDlg').showModal();
 }
+const songSec = id => (durMap[id]||Setlist.SONG_SEC) + Setlist.GAP_SEC;
+const fmtLen = sec => { const m = Math.round(sec/60); return m < 60 ? `${m} דק׳` : `${Math.floor(m/60)}:${String(m%60).padStart(2,'0')} ש׳`; };
+const ENERGY_NAME = ['', 'שקט', 'בינוני', 'קצבי'];
+/* The setlist head: what the evening is (length and mix), then one leading action. */
+function jamTools(js){
+  if(!js.length) return `<li class="jtools"><button class="btn red" id="jPlan">ג׳אם של 3 שעות</button><button class="btn" id="jFill">להוסיף 5 אקראיים</button></li>`;
+  const k = Setlist.kinds(js, jamHist, today()), n = {core:0, regular:0, fresh:0};
+  js.forEach(s=>n[k[s.id]]++);
+  const mix = [[n.core,'קבועים'],[n.regular,'מוכרים'],[n.fresh,'חדשים']].filter(([c])=>c).map(([c,l])=>`${c} ${l}`).join(' · ');
+  return `<li class="jhead"><p class="jsum"><b>${js.length} שירים · ${fmtLen(js.reduce((a,s)=>a+songSec(s.id),0))}</b><span>${mix}</span></p>
+    <div class="jtools"><button class="btn red jgo" id="jPlay">להתחיל מהראשון</button>
+    <details class="more"><summary aria-label="עוד פעולות לסטליסט">עוד</summary><div class="menu">
+      <button class="btn" id="jPlan">ג׳אם חדש של 3 שעות</button><button class="btn" id="jFill">להוסיף 5 אקראיים</button>
+      <button class="btn" id="jShare">שיתוף</button><button class="btn" id="jPrint">הדפסה</button><button class="btn" id="jBreak" ${jam.length && jam[jam.length-1] !== BREAK ? '' : 'disabled'}>＋ הפסקה</button><button class="btn" id="jShuf" ${js.length>1?'':'disabled'}>ערבוב</button><button class="btn" id="jClear">ניקוי הסטליסט</button></div></details></div></li>`;
+}
+/* Rows grouped into sets of about an hour, each with its length; a break sits between sets. */
+function jamRows(js){
+  if(jam.includes(BREAK)) return breakRows();
+  const secs = js.map(s=>songSec(s.id)), starts = Setlist.sets(secs, 60);
+  return js.map((s,i)=>{
+    const si = starts.indexOf(i);
+    if(si < 0 || starts.length < 2) return rowHtml(s,i);
+    const end = starts[si+1] ?? js.length, len = secs.slice(i,end).reduce((a,b)=>a+b,0);
+    return (si ? `<li class="brk" aria-hidden="true">הפסקה</li>` : '') + `<li class="set"><b>סט ${si+1}</b><span>${end-i} שירים · ${fmtLen(len)}</span></li>` + rowHtml(s,i);
+  }).join('');
+}
+/* Sets as the band split them with breaks. */
+function breakRows(){
+    let setNo = 1, from = 0, rows = '', songNo = 0;
+    jam.forEach((id, i)=>{
+      if(id !== BREAK){ rows += rowHtml(byId(id), i, songNo++); return; }
+      const t = setTime(jam.slice(from, i).filter(x => x !== BREAK)); from = i + 1;
+      rows += `<li class="row brk"><span class="brkl">הפסקה · סוף סט ${setNo++}${t.sec ? ` · ${fmtDur(t.sec)}` : ''}</span><button class="mv" data-up="${i}">${ico('▲','העברה למעלה: הפסקה')}</button><button class="mv" data-down="${i}">${ico('▼','העברה למטה: הפסקה')}</button><button class="add in" data-rmi="${i}">${ico('×','הסרת ההפסקה')}</button></li>`;
+    });
+  return rows;
+}
+/* Replace the setlist and offer to take it back. */
+function setJam(next, msg){
+  const prev = jam.slice(); jam = next; saveJam();
+  toast(msg, {label:'ביטול', fn(){ jam = prev; saveJam(); toast('הסטליסט חזר'); }});
+}
+/* A three-hour evening: energy arc, mostly songs the band plays a lot, a few new ones, nothing from the last jams. */
+function planJam(){
+  const r = Setlist.plan(all(), {minutes:180, hasChart, durOf:id=>durMap[id]||0, hist:jamHist, today:today()});
+  if(!r.ids.length) return toast('אין מספיק שירים לבנות ג׳אם');
+  setJam(r.ids, `נבנה ג׳אם של ${r.ids.length} שירים`);
+}
+function closeMore(){ const m=document.querySelector('.more'); if(m) m.open=false; }
 
 /* ---------- chord sound ---------- */
 let audioContext;
@@ -1112,7 +1172,7 @@ function toast(m, action, ms){
   toastAction = action || null;
   t.innerHTML = `<span>${esc(m)}</span>` + (action ? `<button type="button" id="toastAct">${esc(action.label)}</button>` : '');
   t.classList.toggle('act', !!action); t.classList.add('show'); clearTimeout(tt);
-  tt=setTimeout(()=>{ t.classList.remove('show','act'); toastAction = null; }, ms || (action ? 6000 : 2600));
+  tt=setTimeout(()=>{ t.classList.remove('show','act'); toastAction = null; t.querySelector('#toastAct')?.remove(); }, ms || (action ? 6000 : 2600));
 }
 function randomSong(){
   const pool = visible(); const ready = pool.filter(s=>hasChart(s.id));
@@ -1154,9 +1214,9 @@ document.addEventListener('click', e=>{
     liveBtn: openLive,
     toastAct(){ const a = toastAction; $('#toast').classList.remove('show','act'); toastAction = null; if(a) a.fn(); },
     tLib(){ st.tab='lib'; drawList(); }, tJam(){ st.tab='jam'; drawList(); }, tRec(){ st.tab='rec'; drawList(); },
-    jPlay(){ const f = jam.find(x => x !== BREAK); if(f) openSong(f, {push:true}); },
-    jBreak(){ if(jam.length && jam[jam.length-1] !== BREAK){ jam.push(BREAK); saveJam(); } },
-    jPrint: printEvening,
+    jPlay(){ const f = jam.find(x => x !== BREAK); if(f) openSong(f, {push:true}); }, jPlan(){ closeMore(); planJam(); },
+    jBreak(){ closeMore(); if(jam.length && jam[jam.length-1] !== BREAK){ jam.push(BREAK); saveJam(); } },
+    jPrint(){ closeMore(); printEvening(); },
     countT: countIn, metroT: metroToggle, tapT: tapTempo,
     practiceT(){ st.practice = !st.practice; loopPart = null; drawSheet(true); toast(st.practice ? T('מצב תרגול: לחיצה על שם קטע חוזרת עליו') : T('מצב תרגול כבוי')); },
     fontT(){ st.readable = !st.readable; LS.set('readable', st.readable); applyTheme(); drawSheet(true); },
@@ -1170,10 +1230,10 @@ document.addEventListener('click', e=>{
       const list = [...(chartOf(st.cur)?.recs || []).filter(r => r.path !== path), {path, t: secs}];
       if(updateChart(st.cur, {recs: list.slice(-20)})) { drawSheet(true); toast(T('ההקלטה קושרה לשיר')); } },
     evEdit: openEventDlg, evIcs: downloadIcs, evSave(){ saveEvent(false); }, evClear(){ saveEvent(true); }, evCancel(){ $('#eventDlg').close(); },
-    jClear(){ const prev = jam; jam=[]; saveJam(); toast('הסטליסט נוקה', {label:'ביטול', fn(){ jam = prev; saveJam(); }}); },
-    jShare: openShare,
-    jShuf(){ for(let i=jam.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [jam[i],jam[j]]=[jam[j],jam[i]]; } saveJam(); },
-    jFill(){ const pool=all().filter(x=>!jam.includes(x.id)&&hasChart(x.id)); const rest=all().filter(x=>!jam.includes(x.id)); for(let k=0;k<5;k++){ const p=(k<3&&pool.length)?pool:rest; if(!p.length)break; const i=Math.floor(Math.random()*p.length); const x=p.splice(i,1)[0]; const ri=rest.indexOf(x); if(ri>=0)rest.splice(ri,1); const pi=pool.indexOf(x); if(pi>=0)pool.splice(pi,1); jam.push(x.id);} saveJam(); },
+    jClear(){ closeMore(); setJam([], 'הסטליסט נוקה'); },
+    jShare(){ closeMore(); openShare(); },
+    jShuf(){ closeMore(); const next=jam.slice(); for(let i=next.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [next[i],next[j]]=[next[j],next[i]]; } setJam(next, 'הסדר עורבב'); },
+    jFill(){ closeMore(); const pool=all().filter(x=>!jam.includes(x.id)&&hasChart(x.id)); const rest=all().filter(x=>!jam.includes(x.id)); for(let k=0;k<5;k++){ const p=(k<3&&pool.length)?pool:rest; if(!p.length)break; const i=Math.floor(Math.random()*p.length); const x=p.splice(i,1)[0]; const ri=rest.indexOf(x); if(ri>=0)rest.splice(ri,1); const pi=pool.indexOf(x); if(pi>=0)pool.splice(pi,1); jam.push(x.id);} saveJam(); },
     back: goBack,
     trU(){ trMap[s]=(trMap[s]||0)+1; if(trMap[s]>6)trMap[s]-=12; LS.set('tr',trMap); drawSheet(true); },
     trD(){ trMap[s]=(trMap[s]||0)-1; if(trMap[s]<-6)trMap[s]+=12; LS.set('tr',trMap); drawSheet(true); },
@@ -1227,7 +1287,7 @@ document.addEventListener('change', e=>{
     const v = e.target.value.trim(), sec = parseDur(v);
     if(v && !sec){ toast('אורך שיר בדקות ושניות, למשל 3:45'); e.target.value = fmtDur(durMap[st.cur]); return; }
     if(sec) durMap[st.cur]=sec; else delete durMap[st.cur];
-    LS.set('dur',durMap); drawSheet(true);
+    LS.set('dur',durMap); drawSheet(true); drawList();
     toast(sec ? `הגלילה תימשך ${fmtDur(sec)} דקות` : 'הגלילה חזרה למהירות הידנית');
   }
   if(e.target.id==='pedal'){ st.pedal = e.target.value; LS.set('pedal', st.pedal); }
@@ -1505,6 +1565,8 @@ document.addEventListener('keydown', e=>{
   const ctl = e.target.closest('button,summary,a');
   const viaKeyboard = ctl && !pointerFocus;
   if(viaKeyboard && (e.key===' ' || e.key==='Enter')) return;
+  /* A focused guitar tab keeps the arrows for panning sideways. */
+  if((e.key==='ArrowLeft' || e.key==='ArrowRight') && e.target.closest('.gtab')) return;
   let handled = true;
   switch(e.key){
     case '+': case '=': nudgeSpeed(1); break;
@@ -1518,6 +1580,11 @@ document.addEventListener('keydown', e=>{
   }
   if(handled){ e.preventDefault(); if(ctl && !viaKeyboard) ctl.blur(); }
 });
+/* Going back a scanned page starts at its bottom, once its image has a height. */
+function toPageEnd(el){
+  const img = $('#srcpane img'), go = ()=>{ el.scrollTop = el.scrollHeight; };
+  if(!img || img.complete) go(); else img.addEventListener('load', go, {once:true});
+}
 $('#sheet').addEventListener('wheel', ()=>{ if(st.scrolling){ acc=0; } }, {passive:true});
 $('#edForm').addEventListener('submit', saveChart);
 $('#lyForm').addEventListener('submit', saveLyrics);

@@ -333,6 +333,29 @@
     'מהר יותר': ['Faster', 'Быстрее'],
     'גע במקום הנכון, גם בשורה אחרת': ['Tap the right spot, on any line', 'Коснитесь нужного места, в любой строке'],
     'למחוק את כל דפי המקור מהדפדפן הזה? אי אפשר לבטל, אבל אפשר לייבא את החבילה שוב.': ['Delete all source pages from this browser? This can\'t be undone, but you can import the package again.', 'Удалить все страницы-источники из этого браузера? Отменить нельзя, но пакет можно импортировать снова.'],
+    /* the three-hour planner and the setlist as an evening */
+    'ג׳אם של 3 שעות': ['3-hour jam', 'Джем на 3 часа'],
+    'ג׳אם חדש של 3 שעות': ['New 3-hour jam', 'Новый джем на 3 часа'],
+    'ניקוי הסטליסט': ['Clear the setlist', 'Очистить сет-лист'],
+    'עוד פעולות לסטליסט': ['More setlist actions', 'Ещё действия с сет-листом'],
+    'הסטליסט ריק. "ג׳אם של 3 שעות" בונה ערב שלם, או מוסיפים שירים עם + ברשימה ובדף השיר.': ['The setlist is empty. "3-hour jam" builds a whole evening, or add songs with + in the list and on the song page.', 'Сет-лист пуст. «Джем на 3 часа» соберёт целый вечер, или добавляйте песни кнопкой + в списке и на странице песни.'],
+    'שקט': ['Quiet', 'Спокойная'],
+    'בינוני': ['Medium', 'Средняя'],
+    'קצבי': ['Upbeat', 'Ритмичная'],
+    'הסדר עורבב': ['Order shuffled', 'Порядок перемешан'],
+    'הסטליסט חזר': ['Setlist restored', 'Сет-лист восстановлен'],
+    'אין מספיק שירים לבנות ג׳אם': ['Not enough songs to build a jam', 'Недостаточно песен для джема'],
+    'בסטליסט': ['In setlist', 'В сет-листе'],
+    'לסטליסט': ['To setlist', 'В сет-лист'],
+    'להוסיף לסטליסט': ['Add to setlist', 'Добавить в сет-лист'],
+    'ירד מהסטליסט': ['Removed from the setlist', 'Убрано из сет-листа'],
+    'נוסף לסטליסט': ['Added to the setlist', 'Добавлено в сет-лист'],
+    'מקלדת ודוושה': ['Keyboard and pedal', 'Клавиатура и педаль'],
+    'רווח': ['Space', 'Пробел'],
+    'גלילה ·': ['scroll ·', 'прокрутка ·'],
+    'שיר הבא/הקודם ·': ['next/previous song ·', 'следующая/предыдущая песня ·'],
+    'דוושה ·': ['pedal ·', 'педаль ·'],
+    'מהירות': ['speed', 'скорость'],
   };
   /* Texts with names or numbers in them. $1, $2 keep the original parts. */
   const P = [
@@ -397,6 +420,17 @@
     [/^ · לשיר כבר יש מילים, והשמירה תחליף אותן$/, ' · this song already has words; saving replaces them', ' · у песни уже есть текст, сохранение его заменит'],
     [/^יוצאו (\d+) דפים מתוקנים לקובץ chord-fixes\.cho$/, 'Exported $1 fixed charts to chord-fixes.cho', 'Экспортировано правок: $1 (chord-fixes.cho)'],
     [/^בדפדפן הזה שמורים דפי מקור ל־(\d+) שירים\.$/, 'This browser has source pages for $1 songs.', 'В этом браузере есть страницы-источники для $1 песен.'],
+    /* the setlist as an evening */
+    [/^(\d+) שירים · (\d+):(\d+) ש׳$/, '$1 songs · $2:$3 h', 'Песен: $1 · $2:$3 ч'],
+    [/^(\d+) שירים · (\d+) דק׳$/, '$1 songs · $2 min', 'Песен: $1 · $2 мин'],
+    [/^\d+ (?:קבועים|מוכרים|חדשים)(?: · \d+ (?:קבועים|מוכרים|חדשים))*$/,
+      m => m.replace(/קבועים/g, 'staples').replace(/מוכרים/g, 'regulars').replace(/חדשים/g, 'new'),
+      m => m.replace(/(\d+) קבועים/g, 'постоянных: $1').replace(/(\d+) מוכרים/g, 'знакомых: $1').replace(/(\d+) חדשים/g, 'новых: $1')],
+    [/^סט (\d+)$/, 'Set $1', 'Сет $1'],
+    [/^נבנה ג׳אם של (\d+) שירים$/, 'Built a jam of $1 songs', 'Собран джем, песен: $1'],
+    [/^להוריד את (.+) מהסטליסט$/, 'Remove $1 from the setlist', 'Убрать $1 из сет-листа'],
+    [/^(.+) למעלה$/, '$1 up', '$1 вверх'],
+    [/^(.+) למטה$/, '$1 down', '$1 вниз'],
   ];
   /* Parts of the page that hold the band's own words, never translated. */
   const KEEP = '.txt, #film .ftrack, #film .ftitle, #film .fartist, #film .fpart, #film .fnext b, .alList, .ttl, .open bdi, .open > span, .recrow a, .trk, .srchead b, .srcpick select, .lyBox, .nav b, #setInfo, .diag svg, textarea, select#langSel, script, style, .songnote, .yr, .jnum, .chartkind ~ span b';
