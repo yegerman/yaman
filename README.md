@@ -5,6 +5,12 @@ A static, Hebrew-first rehearsal songbook. From the repository root, run
 `http://127.0.0.1:8463/`. No install or build is required.
 
 - Browse the song catalog, build a rehearsal setlist, or open the original practice chart.
+- **ג׳אם של 3 שעות** in the setlist builds a full evening: about 34 charted songs
+  following an energy arc (warm-up, first peak, a quiet sing-along stretch, a bigger
+  peak, a calm ending). Roughly half are staples the band plays a lot, the rest are
+  regulars plus a few songs not played in recent jams. Songs opened from the setlist
+  are remembered per evening in this browser (last 12 evenings), so the next plan rests
+  them while staples can return. Song energy (quiet, mid, upbeat) lives in `setlist.js`.
 - Use **ייבוא ספר שירים** to import ChordPro or text that you are authorized to use.
   For a multi-song file, include a title and artist header per chart. Matching
   existing edits are skipped, not overwritten.
@@ -27,7 +33,8 @@ Run every test with `node --test tests/*.cjs` (also run on each push by
 ## Files
 
 - `songs.js` is the song catalog, `charts.js` the band charts, `chords.js` the chord
-  logic and chart rendering (shared with the tests and tools), `app.js` the interface.
+  logic and chart rendering (shared with the tests and tools), `setlist.js` the
+  three-hour jam planner, `app.js` the interface.
 - `sw.js` and `manifest.webmanifest` make the site work offline and install to a
   home screen. After changing any file, bump `VERSION` in `sw.js` and the `?v=` in
   `index.html`.

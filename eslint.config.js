@@ -18,5 +18,10 @@ module.exports = [
   {
     files: ['worker.js', 'functions/**/*.js'],
     languageOptions: { sourceType: 'module', globals: { TextEncoder: 'readonly', Response: 'readonly' } }
+  },
+  {
+    /* The Node server: its own crypto module, not the browser global. */
+    files: ['server.js'],
+    languageOptions: { globals: { crypto: 'off', URLSearchParams: 'readonly' } }
   }
 ];

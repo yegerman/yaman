@@ -171,6 +171,14 @@
     if (times && cells.length) cells[cells.length - 1] += `<span class="times">×${esc(times)}</span>`;
     return `<div class="bars" dir="ltr">${cells.map(c => `<span class="cell">${c}</span>`).join('')}</div>`;
   }
+  /* Guitar tab: a string line such as "B|---3---|". Extraction sometimes moves the
+     string name to the end ("| ----- | E"); it is put back in front. */
+  const TAB = /^\s*([a-gA-G])?\s*\|([\s\d\-|hpbrx/\\~()]+?)\|?\s*([a-gA-G])?\s*$/;
+  const isTab = line => { const m = line.match(TAB); return !!m && (m[2].match(/-/g) || []).length >= 6; };
+  function tabLine(line) {
+    const m = line.match(TAB), name = m[1] || m[3] || '';
+    return name + '|' + m[2].replace(/\s+/g, '').replace(/\|+$/, '') + '|';
+  }
   /* Renders a chart to HTML. fix, when given, supplies the chord-fixing markup:
      {line(i, line, used), ins(i), instr(i, rowHtml)}. */
   function render(text, n, nm, used, fix) {
@@ -179,6 +187,10 @@
     for (let i = 0; i < L.length; i++) {
       const line = L[i];
       if (!line.trim()) { out.push('<div class="sp"></div>'); continue; }
+      if (isTab(line)) {
+        const rows = []; while (i < L.length && isTab(L[i])) rows.push(tabLine(L[i++])); i--;
+        out.push(`<pre class="gtab" dir="ltr" tabindex="0" aria-label="טאב לגיטרה">${esc(rows.join('\n'))}</pre>`); continue;
+      }
       const sec = section(line);
       if (fix && sec) out.push(fix.ins(i));
       if (sec !== null) { if (sec) out.push(`<div class="sec" dir="auto">${esc(sec)}</div>`); continue; }
@@ -276,7 +288,7 @@
       .replace(/['"()?.,!\-–־]/g, '').replace(/\s+/g, ' ').trim();
   }
 
-  const api = { esc, SH, FL, MX, IDX, CRE, isChord, names, tp, detectKey, shape, box, section, chordLine, chordSpans, barsHtml, render, splitLine, joinLine, barRow, parseSongbook, toChordPro, norm };
+  const api = { esc, SH, FL, MX, IDX, CRE, isChord, names, tp, detectKey, shape, box, section, chordLine, chordSpans, barsHtml, isTab, tabLine, render, splitLine, joinLine, barRow, parseSongbook, toChordPro, norm };
   root.Chords = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

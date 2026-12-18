@@ -38,7 +38,9 @@ ${wrong ? '<p class="e" role="alert">הסיסמה לא נכונה. נסו שוב
 }
 
 function serveFile(req, res, pathname) {
-  let rel = decodeURIComponent(pathname);
+  let rel;
+  /* A malformed address (such as a lone "%E0") must not take the whole server down. */
+  try { rel = decodeURIComponent(pathname); } catch { return notFound(res); }
   if (rel.endsWith('/')) rel += 'index.html';
   if (HIDDEN.test(rel) || rel.includes('\0')) return notFound(res);
   const file = path.join(ROOT, path.normalize(rel));
